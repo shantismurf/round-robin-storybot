@@ -10,6 +10,7 @@ work — see [plans/PLAN-sequencing-and-priorities.md](plans/PLAN-sequencing-and
 
 # Pending
 
+- **Restricted stories missing from the story autocomplete** — reported by LeeAnn 2026-11-29: M/E-rated stories don't appear in the autofill menu, even when the command is run in an age-restricted channel. Investigated the same day: none of the `story_id` autocomplete queries (`commands/story.js` `handleAutocomplete`, `commands/mystory.js`, `commands/storyadmin.js`) look at `rating` or the channel at all, so nothing in the code deliberately hides restricted stories, and there is no paper trail for it. The only restricted-channel check is in `/story read` itself (`story/read.js`), after a story is picked. Each subcommand does filter for other reasons (read needs a confirmed entry, write needs your active turn, join needs open joins, close/manage need creator or admin), and every list stops at 25 sorted by last activity. Waiting on which command and story she saw it with, to reproduce.
 - **Story thread announcements update** — LeeAnn, 2026-11-19. The activity log (added in `31753fc`, March 2026) posts turn start, skip, timeout, writer join and admin removal to the story thread. Add the relevant status changes it misses:
   - a writer leaving on their own (no reason on record for its absence)
   - a writer pausing or unpausing (changes the turn rotation)
