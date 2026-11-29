@@ -31,6 +31,11 @@ the thing you will search for later is the old name.
   share `txtStarted` and `txtUpdated` (new, in `config_system.sql`), and the status post's Closed
   field uses the existing `txtClosed`. No wording changes.
 
+### Fixed
+- **Import summary keeps its turn numbers.** `txtImportStoryRow` and `txtImportStoryRowRemoved`
+  started with `[turn_number]. `, which Discord renders as an ordered list and renumbers from 1.
+  They now start with `Turn [turn_number] · `.
+
 ### Removed
 - `lblStatusStarted`, `txtStatusFooterUpdated` (added in 3.12.1), `txtExportLblStarted`,
   `txtExportUpdatedLabel` and `lblStatusClosed` -- each duplicated a simple word that now has

@@ -10,8 +10,8 @@ import { ENTRY_STATUS } from '../constants.js';
 // The drafted values from db/config_files/config_storyadmin.sql, kept literal so a wording
 // change there cannot quietly change what these assertions test.
 const cfg = {
-  txtImportStoryRow: '[turn_number]. [writer_name] — [from_words] to [to_words] words{? ([notes])?}',
-  txtImportStoryRowRemoved: '[turn_number]. [writer_name] — [from_words] words{? ([notes])?}',
+  txtImportStoryRow: 'Turn [turn_number] · [writer_name] — [from_words] to [to_words] words{? ([notes])?}',
+  txtImportStoryRowRemoved: 'Turn [turn_number] · [writer_name] — [from_words] words{? ([notes])?}',
   txtImportStoryNoteMoved: 'moved to turn [to_position]',
   txtImportStoryNoteWriter: 'now [to_writer]',
   txtImportStoryNoteRemoved: 'removed',
@@ -64,14 +64,14 @@ describe('buildImportErrorReport', () => {
 
 describe('buildImportSummaryLines', () => {
   test('an edited turn reads as its word counts, with no note', () => {
-    assert.deepEqual(buildImportSummaryLines({ rows: [row()] }, cfg), ['1. Maria — 1,420 to 1,380 words']);
+    assert.deepEqual(buildImportSummaryLines({ rows: [row()] }, cfg), ['Turn 1 · Maria — 1,420 to 1,380 words']);
   });
 
   // The line is numbered as the editor's own file numbers it, so the note is the only place the
   // new number appears.
   test('a moved turn is numbered where it was and says where it went', () => {
     const lines = buildImportSummaryLines({ rows: [row({ moved: true, fromPosition: 20, toPosition: 2 })] }, cfg);
-    assert.deepEqual(lines, ['20. Maria — 1,420 to 1,380 words (moved to turn 2)']);
+    assert.deepEqual(lines, ['Turn 20 · Maria — 1,420 to 1,380 words (moved to turn 2)']);
   });
 
   test('a removal reads as removed, on the line where that turn was', () => {
@@ -79,19 +79,19 @@ describe('buildImportSummaryLines', () => {
       rows: [row({ removed: true, toPosition: null, fromPosition: 4, toWords: 0, contentChanged: false })],
     }, cfg);
     // No "to 0 words" on a turn that is going away -- LeeAnn, 2026-10-22.
-    assert.deepEqual(lines, ['4. Maria — 1,420 words (removed)']);
+    assert.deepEqual(lines, ['Turn 4 · Maria — 1,420 words (removed)']);
   });
 
   test('a reassignment names the new writer', () => {
     const lines = buildImportSummaryLines({ rows: [row({ writerTo: 'Jun', writerName: 'Jun' })] }, cfg);
-    assert.deepEqual(lines, ['1. Jun — 1,420 to 1,380 words (now Jun)']);
+    assert.deepEqual(lines, ['Turn 1 · Jun — 1,420 to 1,380 words (now Jun)']);
   });
 
   test('several notes ride one line', () => {
     const lines = buildImportSummaryLines({
       rows: [row({ moved: true, toPosition: 2, writerTo: 'Jun', conflict: true })],
     }, cfg);
-    assert.equal(lines[0], '1. Maria — 1,420 to 1,380 words (moved to turn 2, now Jun, edited since you exported it)');
+    assert.equal(lines[0], 'Turn 1 · Maria — 1,420 to 1,380 words (moved to turn 2, now Jun, edited since you exported it)');
   });
 
   // Only changed turns are listed: the signal is what moved, and the count of the rest closes
@@ -114,12 +114,12 @@ describe('fitSummary', () => {
   // About a hundred turns fit an embed description. Past that the editor still sees the start of
   // the list, and the whole thing rides as a file rather than another paginated panel.
   test('a long list keeps what fits and attaches the rest', () => {
-    const lines = Array.from({ length: 200 }, (_, i) => `${i + 1}. Maria — 1,420 to 1,380 words`);
+    const lines = Array.from({ length: 200 }, (_, i) => `Turn ${i + 1} · Maria — 1,420 to 1,380 words`);
     const { description, overflow } = fitSummary(lines, cfg, 400);
     assert.ok(description.length <= 400);
     assert.ok(description.endsWith(cfg.txtImportStoryOverflow));
     assert.equal(overflow, lines.join('\n'));
-    assert.ok(description.startsWith('1. Maria'));
+    assert.ok(description.startsWith('Turn 1 · Maria'));
   });
 });
 
