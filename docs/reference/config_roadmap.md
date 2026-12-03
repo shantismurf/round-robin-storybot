@@ -164,7 +164,7 @@ shared note (see next). txtSetupEmbedDescRestrictedMedia also now states its fal
 Story Media Channel), matching what resolveMediaChannelId() in story/_metadata.js already does.
 REMOVED 2026-10-04: btnManageUserClose (the /storyadmin user panel's own Close button, dropped when that panel moved to the shared Components V2 builder — the panel is ephemeral, so Discord's own Dismiss already does it, which is why Cancel came off the other panels. NOTE: sync_config only INSERTs missing and UPDATEs changed keys, never DELETEs, so already-deployed guilds keep an inert btnManageUserClose row.)
 ADDED 2026-09-24: txtSetupChannelsPermissionNote — one shared note above all four channel fields
-("If any of these channels are set as private, the Round Robin Storybot role must be added under
+("If any of these channels are set as private, the Round Robin StoryBot role must be added under
 Advanced Permissions"), replacing per-field permission wording. LeeAnn: the bot's invite already
 grants it every permission it needs server-wide (see docs/reference/HOSTING.md's Bot
 invite/install link section); a private channel can still block that access unless the bot's role

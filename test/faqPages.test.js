@@ -310,12 +310,12 @@ describe('the Thread Features section and the hub link token', () => {
 
     const forum = makeFakeConnection([fakeConfigRows(keys, extra)]);
     const faq = (await buildPage(forum, 1, page, { forFaq: true })).content;
-    assert.match(faq, /^Welcome to Round Robin Storybot/, 'the forum copy does not open with it');
+    assert.match(faq, /^Welcome to Round Robin StoryBot/, 'the forum copy does not open with it');
     assert.ok(faq.includes('<#1498673028203286684>'), 'the support channel did not resolve');
 
     const inDiscord = makeFakeConnection([fakeConfigRows(keys, extra)]);
     const help = (await buildPage(inDiscord, 1, page)).content;
-    assert.ok(!help.includes('Welcome to Round Robin Storybot'),
+    assert.ok(!help.includes('Welcome to Round Robin StoryBot'),
       '/story help is showing the Hub-only welcome, where the channel mention is dead');
     assert.ok(faq.endsWith(help), 'the forum copy is not the page with the welcome in front');
   });

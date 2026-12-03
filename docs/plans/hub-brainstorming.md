@@ -1,5 +1,5 @@
 
-# Round Robin Storybot — Hub Design Summary
+# Round Robin StoryBot — Hub Design Summary
 
 Working doc capturing decisions and open questions from the Hub-phase design thinking. Intended to sit alongside `PLAN-hub-sharing.md` and be reconciled with it.
 

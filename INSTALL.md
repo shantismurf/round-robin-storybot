@@ -123,4 +123,4 @@ After submitting, the bot will attempt to set channel-level permission overrides
 
 ---
 
-Application support can be found on the Round Robin Storybot Hub server: https://discord.gg/hKH9G5XFpJ
+Application support can be found on the Round Robin StoryBot Hub server: https://discord.gg/hKH9G5XFpJ
