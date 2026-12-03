@@ -29,7 +29,7 @@ https://discord.com/oauth2/authorize?client_id=1570551318202949743&permissions=2
 
 Nothing is lost. Your stories, entries, writers and settings will all be there when the new bot arrives. After you add it, open \`/storyadmin setup\` and press Save once so it picks up its channel permissions. Then you can remove the old bot.
 
-If you have questions, or anything doesn't look right, come find me in the [Round Robin Storybot Hub](https://discord.gg/hKH9G5XFpJ). Sorry for the bother, and thanks for writing with us!
+If you have questions, or anything doesn't look right, come find me in the [Round Robin StoryBot Hub](https://discord.gg/hKH9G5XFpJ). Sorry for the bother, and thanks for writing with us!
 
 ~Shantismurf`;
 

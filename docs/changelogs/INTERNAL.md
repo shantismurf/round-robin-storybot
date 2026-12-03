@@ -30,6 +30,12 @@ the thing you will search for later is the old name.
 - **"Started", "Updated" and "Closed" are generic keys now.** The status post and the export
   share `txtStarted` and `txtUpdated` (new, in `config_system.sql`), and the status post's Closed
   field uses the existing `txtClosed`. No wording changes.
+- **The name is spelled "StoryBot" everywhere** (LeeAnn, 2026-12-03). Help and setup text said
+  "Storybot" in 11 places and "storybot" once: `txtHelpTocIntro`, `txtHelpOverviewWriting`,
+  `txtHelpOverviewFaqIntro`, `txtHelpWritingThreadFeatures`, `txtHelp6Export`, `txtHelp8Setup`,
+  `txtHelp8SetupChannels`, `lblHelp8HubAnnouncements`, `txtSetupRequiredAdmin`,
+  `txtSetupChannelsPermissionNote` and `lblSetupChangelog`. Also `helper/adminmsg.js`,
+  `INSTALL.md` and two plan docs. Posted Hub changelogs (`public/`, `broadcast.js`) stay as sent.
 
 ### Fixed
 - **Import summary keeps its turn numbers.** `txtImportStoryRow` and `txtImportStoryRowRemoved`

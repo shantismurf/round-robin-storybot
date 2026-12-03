@@ -30,7 +30,7 @@ Writers' creative work is involved, so consent and transparency are the top conc
 
 ## Decisions Made
 
-- **Writer consent**: Blocking acknowledgement — writer clicks "I understand this work will be shared on the Round Robin Storybot Hub." before the Join button appears (when story is hub-shared). Covers consent without stifling participation. 
+- **Writer consent**: Blocking acknowledgement — writer clicks "I understand this work will be shared on the Round Robin StoryBot Hub." before the Join button appears (when story is hub-shared). Covers consent without stifling participation. 
 - **Story default**: Opt-in by default (new stories on opted-in guilds are shared unless story creator opts out).
 - **Broadcast timing**: At launch — send the broadcast and enable hub sharing simultaneously, asking for user feedback and participation. Include thank you to the first few users of the bot and encourage collaboration on its development.
 
