@@ -26,7 +26,31 @@ the thing you will search for later is the old name.
 
 ## Unreleased
 
+Nothing yet.
+
+---
+
+## 3.12.2 — 2026-12-03
+
+Provenance: written alongside the work. Absorbs the Unreleased items below it.
+
+### Added
+- **Extending a turn is announced.** Admin Extend used to tell only the admin (and refresh the
+  pinned status post), so the writer never heard and the welcome post in the turn thread kept
+  the old deadline. It now posts `txtTurnThreadExtended` to the turn thread (the story thread
+  for quick mode, which has no turn thread) and sends the writer `txtTurnExtended` through
+  their notification preference. LeeAnn chose a new post over editing the welcome post: no
+  message id to store, and it works on turns the old bot started.
+- **Resuming a story is announced in the story thread.** `txtStoryThreadResumed` posts in every
+  mode but slow (no deadline to show). Quick mode stories had no visible sign at all that a
+  turn was live again; for them the line also carries the `/story write` instruction through an
+  optional `{?...?}` block, filled only when `story_id` is passed.
+- `story/_writerNotice.js` `notifyTurnWriter()` -- the DM-or-mention send with DM-failure
+  fallback, lifted out of `applyResumeActions` so Resume and Extend share it.
+
 ### Changed
+- `applyResumeActions` fills its config text with `replaceTemplateVariables` instead of chained
+  `.replace()` (story thread title, turn thread title, `txtTurnResumed`).
 - **"Started", "Updated" and "Closed" are generic keys now.** The status post and the export
   share `txtStarted` and `txtUpdated` (new, in `config_system.sql`), and the status post's Closed
   field uses the existing `txtClosed`. No wording changes.
@@ -38,6 +62,8 @@ the thing you will search for later is the old name.
   `INSTALL.md` and two plan docs. Posted Hub changelogs (`public/`, `broadcast.js`) stay as sent.
 
 ### Fixed
+- **Turn thread title after Resume.** The chained `.replace()` left the title's optional
+  `{? ([status])?}` block in the thread name as literal text. `replaceTemplateVariables` strips it.
 - **Import summary keeps its turn numbers.** `txtImportStoryRow` and `txtImportStoryRowRemoved`
   started with `[turn_number]. `, which Discord renders as an ordered list and renumbers from 1.
   They now start with `Turn [turn_number] · `.
