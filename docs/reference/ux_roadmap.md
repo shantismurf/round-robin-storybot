@@ -221,7 +221,9 @@ guild guard. See `docs/plans/PLAN-dm-support.md`.
  story/_manageTurnActions.js and DO show a confirm panel (story_manage_ta_confirm /
  story_manage_ta_confirmcancel); pause and resume go through story/_managePauseResume.js
  and are deliberately immediate, since resume restores the thread and grants a fresh full
- turn length. Close/reopen are documented under /story manage above.)
+ turn length. Resume announces the restarted turn in the story thread (all modes but slow,
+ with the /story write instruction for quick mode). Extend posts the new deadline to the turn
+ thread (story thread for quick mode) and notifies the writer. Close/reopen are documented under /story manage above.)
 ```
 
 ### `/mystory` Command Flows

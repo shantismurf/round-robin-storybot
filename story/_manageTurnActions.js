@@ -1,6 +1,8 @@
 import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, MessageFlags } from 'discord.js';
-import { getConfigValue, log, replaceTemplateVariables } from '../utilities.js';
-import { PickNextWriter, NextTurn, skipActiveTurn } from './_turn.js';
+import { getConfigValue, log, replaceTemplateVariables, discordTimestamp } from '../utilities.js';
+import { PickNextWriter, NextTurn, skipActiveTurn, postStoryThreadActivity } from './_turn.js';
+import { notifyTurnWriter } from './_writerNotice.js';
+import { getActiveThreadId } from '../storybot.js';
 import { updateStoryStatusMessage } from './_storyStatus.js';
 import { TURN_STATUS, WRITER_STATUS, JOB_STATUS, ENTRY_STATUS } from '../constants.js';
 import { turnNumberSubquery } from './_entryOrder.js';
@@ -343,6 +345,46 @@ export async function handleTurnActionSelectMenu(connection, interaction) {
   }
 }
 
+/**
+ * Tell everyone a turn's deadline moved after an admin Extend: a line in the turn thread (or the
+ * story thread for quick mode, which has no turn thread) and a notice to the writer through
+ * their notification preference. The pinned status post is refreshed separately.
+ */
+async function announceExtension(connection, interaction, storyId, guildId, activeTurn, newEndUnix) {
+  const guild = interaction.guild;
+  const turnEndTime = discordTimestamp(newEndUnix * 1000, 'F');
+  const [threadTemplate, writerTemplate] = await Promise.all([
+    getConfigValue(connection, 'txtTurnThreadExtended', guildId),
+    getConfigValue(connection, 'txtTurnExtended', guildId),
+  ]);
+  const threadText = replaceTemplateVariables(threadTemplate, { turn_end_time: turnEndTime });
+
+  if (activeTurn.thread_id) {
+    try {
+      const thread = await guild.channels.fetch(activeTurn.thread_id);
+      await thread.send(threadText);
+      log(`announceExtension: posted to turn thread ${activeTurn.thread_id} for story ${storyId}`, { show: false, guildName: guild?.name });
+    } catch (err) {
+      log(`announceExtension: turn thread post failed for story ${storyId}, thread ${activeTurn.thread_id}: ${err?.stack ?? err}`, { show: true, guildName: guild?.name });
+    }
+  } else {
+    await postStoryThreadActivity(connection, guild, storyId, threadText);
+    log(`announceExtension: no turn thread, posted to story thread for story ${storyId}`, { show: false, guildName: guild?.name });
+  }
+
+  const linkThreadId = activeTurn.thread_id || getActiveThreadId(activeTurn);
+  const writerText = replaceTemplateVariables(writerTemplate, {
+    story_title: activeTurn.title,
+    turn_end_time: turnEndTime,
+    turn_thread_link: `https://discord.com/channels/${guildId}/${linkThreadId}`,
+  });
+  try {
+    await notifyTurnWriter(connection, guild, interaction.client, guildId, activeTurn, writerText);
+  } catch (err) {
+    log(`announceExtension: writer notice failed for story ${storyId}, user ${activeTurn.discord_user_id}: ${err?.stack ?? err}`, { show: true, guildName: guild?.name });
+  }
+}
+
 export async function handleTurnActionModal(connection, interaction, manageState = null) {
   const customId = interaction.customId;
   const adminId = interaction.user.id;
@@ -367,7 +409,11 @@ export async function handleTurnActionModal(connection, interaction, manageState
 
     try {
       const [activeTurnRows] = await connection.execute(
-        `SELECT t.turn_id FROM turn t JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
+        `SELECT t.turn_id, t.thread_id, sw.discord_user_id, sw.discord_display_name, sw.notification_prefs,
+                s.title, s.story_thread_id, s.restricted_thread_id, s.rating
+         FROM turn t
+         JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
+         JOIN story s ON s.story_id = sw.story_id
          WHERE sw.story_id = ? AND t.turn_status = ?`,
         [storyId, TURN_STATUS.ACTIVE]
       );
@@ -376,7 +422,8 @@ export async function handleTurnActionModal(connection, interaction, manageState
         return await interaction.reply({ content: await getConfigValue(connection, 'txtAdminNoActiveTurn', guildId), flags: MessageFlags.Ephemeral });
       }
 
-      const turnId = Number(activeTurnRows[0].turn_id);
+      const activeTurn = activeTurnRows[0];
+      const turnId = Number(activeTurn.turn_id);
       log(`handleTurnActionModal: extend — turnId=${turnId} adding ${hours}h`, { show: false, guildName: interaction?.guild?.name });
       await connection.execute(
         `UPDATE turn SET turn_ends_at = DATE_ADD(COALESCE(turn_ends_at, NOW()), INTERVAL ? HOUR) WHERE turn_id = ?`,
@@ -404,6 +451,12 @@ export async function handleTurnActionModal(connection, interaction, manageState
       // started (LeeAnn, 2026-10-04).
       updateStoryStatusMessage(connection, interaction.guild, storyId).catch(err => log(`handleTurnActionModal: status refresh failed after extend on story ${storyId}: ${err?.stack ?? err}`, { show: true, guildName: interaction?.guild?.name }));
 
+      // Both fire-and-forget like the status refresh above: the extension is saved, so a failed
+      // announcement must not turn the admin's confirmation into an error.
+      announceExtension(connection, interaction, storyId, guildId, activeTurn, newEndUnix)
+        .catch(err => log(`handleTurnActionModal: extend announcement failed for story ${storyId}: ${err?.stack ?? err}`, { show: true, guildName: interaction?.guild?.name }));
+
+      log(`handleTurnActionModal: turn ${turnId} on story ${storyId} (${activeTurn.title}) extended +${hours}h by ${interaction.user.username}, writer ${activeTurn.discord_display_name} (${activeTurn.discord_user_id})`, { show: true, guildName: interaction?.guild?.name });
       await logAdminAction(connection, adminId, 'extend', storyId, null, `+${hours}h`);
       pendingTurnActionData.delete(adminId);
       const msg = replaceTemplateVariables(await getConfigValue(connection, 'txtAdminExtendSuccess', guildId), {
