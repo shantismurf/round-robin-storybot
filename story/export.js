@@ -278,6 +278,7 @@ export async function generateStoryExport(connection, storyId, guildId, guild = 
     #workskin .scene-break {
 	    text-align: center;
       padding: 10px 0;
+      font-family: Georgia, "Segoe UI Symbol", "Apple Symbols", "Noto Music", "Noto Sans Symbols 2", Symbola, serif;
 	}
     #workskin .missing-img {
       display: block;
