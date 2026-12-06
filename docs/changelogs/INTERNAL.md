@@ -36,6 +36,10 @@ the thing you will search for later is the old name.
   `txtHelp8SetupChannels`, `lblHelp8HubAnnouncements`, `txtSetupRequiredAdmin`,
   `txtSetupChannelsPermissionNote` and `lblSetupChangelog`. Also `helper/adminmsg.js`,
   `INSTALL.md` and two plan docs. Posted Hub changelogs (`public/`, `broadcast.js`) stay as sent.
+- **Export scene breaks fall back to symbol fonts.** The `#workskin .scene-break` rule in the
+  HTML export (`story/export.js`) now sets `font-family: Georgia, "Segoe UI Symbol",
+  "Apple Symbols", "Noto Music", "Noto Sans Symbols 2", Symbola, serif` so dividers like a
+  fermata render on readers' devices and in AO3 work skins (LeeAnn, 2026-12-06). No bump.
 
 ### Fixed
 - **Import summary keeps its turn numbers.** `txtImportStoryRow` and `txtImportStoryRowRemoved`
