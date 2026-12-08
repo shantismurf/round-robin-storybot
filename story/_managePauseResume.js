@@ -1,8 +1,10 @@
-import { getConfigValue, log, replaceTemplateVariables, getTurnNumber } from '../utilities.js';
+import { getConfigValue, log, replaceTemplateVariables, getTurnNumber, discordTimestamp } from '../utilities.js';
 import { PickNextWriter, NextTurn, turnEndTimeFunction, turnReminderOffsetMs } from './_turn.js';
 import { updateStoryStatusMessage } from './_storyStatus.js';
-import { isRestricted, resolveFeedChannelId } from './_metadata.js';
+import { isRestricted } from './_metadata.js';
 import { getActiveThreadId } from '../storybot.js';
+import { postStoryThreadActivity } from './_turn.js';
+import { notifyTurnWriter } from './_writerNotice.js';
 import { STORY_STATUS, TURN_STATUS, JOB_STATUS, STORY_MODE } from '../constants.js';
 
 export async function applyPauseActions(connection, interaction, state) {
@@ -96,9 +98,11 @@ export async function applyResumeActions(connection, interaction, state) {
             getConfigValue(connection, 'txtActive', state.guildId),
             getConfigValue(connection, 'txtStoryThreadTitle', state.guildId)
           ]);
-          await storyThread.setName(
-            titleTemplate.replace('[story_id]', state.guildStoryId).replace('[inputStoryTitle]', state.title).replace('[story_status]', txtActive)
-          );
+          await storyThread.setName(replaceTemplateVariables(titleTemplate, {
+            story_id: state.guildStoryId,
+            inputStoryTitle: state.title,
+            story_status: txtActive,
+          }));
         }
       }
     }
@@ -147,7 +151,7 @@ export async function applyResumeActions(connection, interaction, state) {
         ['turnReminder', JSON.stringify({ turnId: activeTurn.turn_id, storyId: state.storyId, guildId: state.guildId, writerUserId: activeTurn.discord_user_id }), reminderTime, JOB_STATUS.PENDING, activeTurn.turn_id]
       );
     }
-    newEndTimestamp = `<t:${Math.floor(newTurnEndsAt.getTime() / 1000)}:F>`;
+    newEndTimestamp = discordTimestamp(newTurnEndsAt.getTime(), 'F');
   } else if (state.timeoutReminder > 0) {
     const reminderTime = new Date(Date.now() + turnReminderOffsetMs(state.turnLength, state.timeoutReminder, true));
     await connection.execute(
@@ -162,10 +166,13 @@ export async function applyResumeActions(connection, interaction, state) {
       if (thread) {
         const turnNumber = await getTurnNumber(connection, state.storyId);
         const threadTitleTemplate = await getConfigValue(connection, 'txtTurnThreadTitle', state.guildId);
-        const newTitle = threadTitleTemplate
-          .replace('[story_id]', state.guildStoryId)
-          .replace('[storyTurnNumber]', turnNumber)
-          .replace('[user display name]', activeTurn.discord_display_name);
+        // replaceTemplateVariables also strips the title's optional {? ([status])?} block, which
+        // the old chained .replace() calls left in the thread name as literal text.
+        const newTitle = replaceTemplateVariables(threadTitleTemplate, {
+          story_id: state.guildStoryId,
+          storyTurnNumber: turnNumber,
+          'user display name': activeTurn.discord_display_name,
+        });
         await thread.setName(newTitle);
         await thread.setLocked(false);
         const txtTurnThreadResumed = await getConfigValue(connection, 'txtTurnThreadResumed', state.guildId);
@@ -176,27 +183,33 @@ export async function applyResumeActions(connection, interaction, state) {
     }
   }
 
+  // Story thread line, every mode. Quick mode has no turn thread, so this is the only visible sign
+  // there that the turn is live again, and it carries the /story write instruction through the
+  // optional {?...?} block -- story_id is passed for quick mode only, so the block is stripped for
+  // the other modes. turn_end_time is left out for slow mode (a slow turn has no deadline), which
+  // strips the optional end-time block.
+  try {
+    const template = await getConfigValue(connection, 'txtStoryThreadResumed', state.guildId);
+    const tokens = { writer_name: activeTurn.discord_display_name };
+    if (!isSlowMode) tokens.turn_end_time = newEndTimestamp;
+    if (state.storyMode === STORY_MODE.QUICK) tokens.story_id = state.guildStoryId;
+    await postStoryThreadActivity(connection, interaction.guild, state.storyId, replaceTemplateVariables(template, tokens));
+    log(`applyResumeActions: story thread resume line posted for story ${state.storyId} (${state.title}), writer ${activeTurn.discord_display_name}, mode=${state.storyMode}`, { show: false, guildName: interaction?.guild?.name });
+  } catch (err) {
+    log(`applyResumeActions: story thread resume line failed for story ${state.storyId}: ${err?.stack ?? err}`, { show: true, guildName: interaction?.guild?.name });
+  }
+
   try {
     const linkThreadId = activeTurn.thread_id || getActiveThreadId(activeTurn);
     const threadUrl = `https://discord.com/channels/${state.guildId}/${linkThreadId}`;
-    const resumeText = (await getConfigValue(connection, 'txtTurnResumed', state.guildId))
-      .replace(/\[story_title\]/g, activeTurn.title)
-      .replace(/\[turn_end_time\]/g, newEndTimestamp ?? '—')
-      .replace(/\[turn_thread_link\]/g, threadUrl);
-    if (activeTurn.notification_prefs === 'mention') {
-      const feedChannelId = await resolveFeedChannelId(connection, state.guildId, state.rating);
-      const channel = await interaction.guild.channels.fetch(feedChannelId);
-      await channel.send(`<@${activeTurn.discord_user_id}> ${resumeText}`);
-    } else {
-      try {
-        const user = await interaction.client.users.fetch(activeTurn.discord_user_id);
-        await user.send(resumeText);
-      } catch {
-        const feedChannelId = await resolveFeedChannelId(connection, state.guildId, state.rating);
-        const channel = await interaction.guild.channels.fetch(feedChannelId);
-        await channel.send(`<@${activeTurn.discord_user_id}> ${resumeText}`);
-      }
-    }
+    const resumeText = replaceTemplateVariables(await getConfigValue(connection, 'txtTurnResumed', state.guildId), {
+      story_title: activeTurn.title,
+      turn_end_time: newEndTimestamp ?? '—',
+      turn_thread_link: threadUrl,
+    });
+    await notifyTurnWriter(connection, interaction.guild, interaction.client, state.guildId,
+      { discord_user_id: activeTurn.discord_user_id, notification_prefs: activeTurn.notification_prefs, rating: state.rating },
+      resumeText);
   } catch (err) {
     log(`Could not notify writer on resume (story ${state.storyId}): ${err}`, { show: true, guildName: interaction?.guild?.name });
   }
