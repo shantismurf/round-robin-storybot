@@ -50,6 +50,18 @@ Provenance: written alongside the work. Absorbs the Unreleased items below it.
   fallback, lifted out of `applyResumeActions` so Resume and Extend share it.
 
 ### Changed
+- **Orphan cleanup is back on.** `ORPHAN_CLEANUP_PAUSED` in `utilities.js` is `false` again (paused
+  2026-11-13 for the bot application move). A server the bot isn't in has its open stories closed
+  and jobs cancelled, at startup, on GuildDelete, or when a job hits Unknown Guild.
+- **Reinvite links point at the new application (1575977902590267527).** The previous one,
+  1570551318202949743, was deleted by accident 2026-11-27. Updated in `broadcast.js` and
+  `helper/adminmsg.js`. The archived Hub post in `public/` keeps the old link as sent.
+- **Config orphan report skips per-server settings.** sync-config's "in DB not found in the
+  config files" note no longer lists `cfg` rows saved for a guild other than 1 (`cfgGroundRules`,
+  `cfgRatingsFilter`, `cfgStarterStoryId` showed up once per server). Leftover `cfg` rows on the
+  guild 1 default are still listed.
+- **`helper/cleanup.js` won't delete a live key.** It reads `db/config_files/*.sql` first and skips,
+  by name, any listed key still declared there. 28 unused keys added to `ORPHAN_KEYS`.
 - `applyResumeActions` fills its config text with `replaceTemplateVariables` instead of chained
   `.replace()` (story thread title, turn thread title, `txtTurnResumed`).
 - **"Started", "Updated" and "Closed" are generic keys now.** The status post and the export
@@ -61,6 +73,10 @@ Provenance: written alongside the work. Absorbs the Unreleased items below it.
   `txtHelp8SetupChannels`, `lblHelp8HubAnnouncements`, `txtSetupRequiredAdmin`,
   `txtSetupChannelsPermissionNote` and `lblSetupChangelog`. Also `helper/adminmsg.js`,
   `INSTALL.md` and two plan docs. Posted Hub changelogs (`public/`, `broadcast.js`) stay as sent.
+- **Export scene breaks fall back to symbol fonts.** The `#workskin .scene-break` rule in the
+  HTML export (`story/export.js`) now sets `font-family: Georgia, "Segoe UI Symbol",
+  "Apple Symbols", "Noto Music", "Noto Sans Symbols 2", Symbola, serif` so dividers like a
+  fermata render on readers' devices and in AO3 work skins (LeeAnn, 2026-12-06). No bump.
 
 ### Fixed
 - **Turn thread title after Resume.** The chained `.replace()` left the title's optional
