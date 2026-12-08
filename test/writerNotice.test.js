@@ -75,6 +75,12 @@ test('txtStoryThreadResumed: quick mode keeps the /story write instruction', () 
   assert.doesNotMatch(out, /\{\?|\?\}/);
 });
 
+test('txtStoryThreadResumed: slow mode drops the end time and the instruction', () => {
+  const out = replaceTemplateVariables(txtStoryThreadResumed, { writer_name: 'Ana' });
+  assert.match(out, /Ana's turn has restarted\. *$/);
+  assert.doesNotMatch(out, /ends|story write|\{\?|\?\}|\[/);
+});
+
 test('txtStoryThreadResumed: other modes drop the instruction entirely', () => {
   const out = replaceTemplateVariables(txtStoryThreadResumed, { writer_name: 'Ana', turn_end_time: 'T' });
   assert.match(out, /Ana's turn has restarted and ends T\./);

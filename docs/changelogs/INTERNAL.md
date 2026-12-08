@@ -42,7 +42,8 @@ Provenance: written alongside the work. Absorbs the Unreleased items below it.
   their notification preference. LeeAnn chose a new post over editing the welcome post: no
   message id to store, and it works on turns the old bot started.
 - **Resuming a story is announced in the story thread.** `txtStoryThreadResumed` posts in every
-  mode but slow (no deadline to show). Quick mode stories had no visible sign at all that a
+  mode. The end time sits in an optional `{?...?}` block that slow mode drops, since a slow turn
+  has no deadline (LeeAnn, 2026-12-08). Quick mode stories had no visible sign at all that a
   turn was live again; for them the line also carries the `/story write` instruction through an
   optional `{?...?}` block, filled only when `story_id` is passed.
 - `story/_writerNotice.js` `notifyTurnWriter()` -- the DM-or-mention send with DM-failure

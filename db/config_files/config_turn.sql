@@ -41,7 +41,7 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('txtStoryNotFoundOrClosed', 'Story not found or already closed.', 'en', 1),
 ('txtTurnThreadResumed', '▶️ **Story resumed.** Your turn deadline has been reset to [turn_end_time]. Use the buttons above to finalize or pass your turn when ready.', 'en', 1),
 ('txtTurnResumed', '🎭 **[story_title] has resumed and your turn is back on!** Your new deadline is [turn_end_time]. [turn_thread_link]', 'en', 1),
-('txtStoryThreadResumed', '▶️ **Story resumed.** [writer_name]''s turn has restarted and ends [turn_end_time]. {?Use `/story write [story_id]` to submit an entry.?}', 'en', 1),
+('txtStoryThreadResumed', '▶️ **Story resumed.** [writer_name]''s turn has restarted{? and ends [turn_end_time]?}. {?Use `/story write [story_id]` to submit an entry.?}', 'en', 1),
 ('txtTurnThreadExtended', '⏰ **Deadline extended.** This turn now ends [turn_end_time].', 'en', 1),
 ('txtTurnExtended', '⏰ **Your turn in [story_title] has been extended!** It now ends [turn_end_time]. [turn_thread_link]', 'en', 1),
 ('txtStoryThreadTurnStart', '✍️ **Turn [turn_number]:** It''s **[writer_name]**''s turn! Deadline: [turn_end_full] ([turn_end_relative]).', 'en', 1),

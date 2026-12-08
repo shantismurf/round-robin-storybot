@@ -183,20 +183,20 @@ export async function applyResumeActions(connection, interaction, state) {
     }
   }
 
-  // Story thread line, every mode except slow (a slow turn has no deadline to announce). Quick
-  // mode has no turn thread, so this is the only visible sign there that the turn is live again,
-  // and it carries the /story write instruction through the optional {?...?} block -- story_id is
-  // passed for quick mode only, so the block is stripped for the other modes.
-  if (!isSlowMode) {
-    try {
-      const template = await getConfigValue(connection, 'txtStoryThreadResumed', state.guildId);
-      const tokens = { writer_name: activeTurn.discord_display_name, turn_end_time: newEndTimestamp };
-      if (state.storyMode === STORY_MODE.QUICK) tokens.story_id = state.guildStoryId;
-      await postStoryThreadActivity(connection, interaction.guild, state.storyId, replaceTemplateVariables(template, tokens));
-      log(`applyResumeActions: story thread resume line posted for story ${state.storyId} (${state.title}), writer ${activeTurn.discord_display_name}, mode=${state.storyMode}`, { show: false, guildName: interaction?.guild?.name });
-    } catch (err) {
-      log(`applyResumeActions: story thread resume line failed for story ${state.storyId}: ${err?.stack ?? err}`, { show: true, guildName: interaction?.guild?.name });
-    }
+  // Story thread line, every mode. Quick mode has no turn thread, so this is the only visible sign
+  // there that the turn is live again, and it carries the /story write instruction through the
+  // optional {?...?} block -- story_id is passed for quick mode only, so the block is stripped for
+  // the other modes. turn_end_time is left out for slow mode (a slow turn has no deadline), which
+  // strips the optional end-time block.
+  try {
+    const template = await getConfigValue(connection, 'txtStoryThreadResumed', state.guildId);
+    const tokens = { writer_name: activeTurn.discord_display_name };
+    if (!isSlowMode) tokens.turn_end_time = newEndTimestamp;
+    if (state.storyMode === STORY_MODE.QUICK) tokens.story_id = state.guildStoryId;
+    await postStoryThreadActivity(connection, interaction.guild, state.storyId, replaceTemplateVariables(template, tokens));
+    log(`applyResumeActions: story thread resume line posted for story ${state.storyId} (${state.title}), writer ${activeTurn.discord_display_name}, mode=${state.storyMode}`, { show: false, guildName: interaction?.guild?.name });
+  } catch (err) {
+    log(`applyResumeActions: story thread resume line failed for story ${state.storyId}: ${err?.stack ?? err}`, { show: true, guildName: interaction?.guild?.name });
   }
 
   try {
