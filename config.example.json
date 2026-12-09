@@ -3,6 +3,7 @@
   "clientId": "YOUR_BOT_APPLICATION_ID",
   "guildId": "YOUR_DISCORD_SERVER_ID",
   "testMode": true,
+  "tumblrApiKey": "YOUR_TUMBLR_API_KEY",
   "db": {
     "host": "localhost",
     "port": 3306,

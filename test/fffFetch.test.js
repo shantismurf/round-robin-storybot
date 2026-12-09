@@ -1,0 +1,108 @@
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  parsePromptPost, extractPrompts, authorFromDescription, titleCase, cleanTitle,
+  insertNewFffPrompts, parseApprovalId, FFF_DEFAULT_AUTHOR,
+} from '../story/_fffFetch.js';
+import { makeFakeConnection } from './_fakeConnection.js';
+
+const post = (over = {}) => ({
+  post_url: 'https://flashfictionfridayofficial.tumblr.com/post/1/x',
+  tags: [],
+  content: [],
+  ...over,
+});
+
+describe('parsePromptPost', () => {
+  test('bracket alt text gives number and title', () => {
+    const p = parsePromptPost(post({
+      content: [
+        { text: "✨ And now, this week's prompt!" },
+        { alt_text: '[ID: #FFF 382: This Is Normal]' },
+        { text: 'This prompt has been brought to you by @imakewordsandpics, thank you very much!' },
+      ],
+    }));
+    assert.equal(p.number, 382);
+    assert.equal(p.title, 'This Is Normal');
+    assert.equal(authorFromDescription(p.description), '@imakewordsandpics');
+  });
+
+  test('banner text without brackets is title-cased, apostrophes left alone', () => {
+    const p = parsePromptPost(post({ content: [{ text: 'New prompt!' }, { alt_text: "FFF279 you're warm hands, white letters" }] }));
+    assert.equal(p.number, 279);
+    assert.equal(p.title, "You're Warm Hands");
+  });
+
+  test('number and title from tags when the post has the writing prompt tag', () => {
+    const p = parsePromptPost(post({ tags: ['fff', 'fff 300', 'writing prompt', 'deep end'] }));
+    assert.equal(p.number, 300);
+    assert.equal(p.title, 'Deep End');
+  });
+
+  test("a writer's own story tagged fff 300 is not a prompt", () => {
+    assert.equal(parsePromptPost(post({ tags: ['fff 300', 'my writing'], content: [{ text: 'She ran.' }] })), null);
+  });
+
+  test('reblogs are skipped', () => {
+    assert.equal(parsePromptPost(post({ reblogged_from_name: 'someone', content: [{ text: 'New prompt!' }] })), null);
+    assert.equal(parsePromptPost(post({ trail: [{}], content: [{ text: 'New prompt!' }] })), null);
+  });
+
+  test('stray brackets and quotes are cleaned off a title', () => {
+    assert.equal(cleanTitle('Golden Decay ]'), 'Golden Decay');
+    assert.equal(cleanTitle('"Barbed Wire"'), 'Barbed Wire');
+    assert.equal(titleCase('one two'), 'One Two');
+  });
+});
+
+describe('authorFromDescription', () => {
+  test('anonymous, mods and the default', () => {
+    assert.equal(authorFromDescription('This prompt came from an anon! Thanks'), 'Anonymous');
+    assert.equal(authorFromDescription('A prompt from one of our mods. Enjoy'), 'Collective Mod');
+    assert.equal(authorFromDescription('Write about the sea. Go!'), FFF_DEFAULT_AUTHOR);
+  });
+});
+
+describe('extractPrompts', () => {
+  test('one entry per number, the longer description wins, numberless prompts dropped', () => {
+    const { prompts, promptPosts } = extractPrompts([
+      post({ content: [{ text: 'New prompt!' }, { alt_text: '[#FFF 10 Short]' }, { text: 'a' }] }),
+      post({ content: [{ text: 'New prompt!' }, { alt_text: '[#FFF 10 Long]' }, { text: 'a much longer description' }] }),
+      post({ content: [{ text: 'New prompt!' }, { text: 'no number here' }] }),
+      post({ content: [{ text: 'just chatting' }] }),
+    ]);
+    assert.equal(promptPosts, 3);
+    assert.deepEqual(prompts.map(p => [p.number, p.prompt_text]), [[10, 'Long']]);
+  });
+});
+
+describe('insertNewFffPrompts', () => {
+  test('only numbers not in the table are added, hidden, with kind from word count', async () => {
+    const conn = makeFakeConnection([
+      [{ source_number: 384 }],
+      { affectedRows: 1, insertId: 900 },
+    ]);
+    const added = await insertNewFffPrompts(conn, [
+      { number: 385, prompt_text: 'Pinprick', author: '@a', url: 'u385' },
+      { number: 384, prompt_text: 'Old One', author: '@b', url: 'u384' },
+    ]);
+    assert.equal(conn.calls.length, 2);
+    assert.match(conn.calls[1].sql, /VALUES \('fff', \?, \?, \?, \?, \?, 1\)/);
+    assert.deepEqual(conn.calls[1].params, ['short', 385, 'Pinprick', '@a', 'u385']);
+    assert.deepEqual(added.map(r => [r.prompt_id, r.source_number]), [[900, 385]]);
+  });
+
+  test('nothing found means no queries', async () => {
+    const conn = makeFakeConnection([]);
+    assert.deepEqual(await insertNewFffPrompts(conn, []), []);
+  });
+});
+
+describe('approval buttons', () => {
+  test('custom ids parse back to action and prompt id', () => {
+    assert.deepEqual(parseApprovalId('prompt_fff_approve_12'), { action: 'approve', promptId: 12 });
+    assert.deepEqual(parseApprovalId('prompt_fff_reject_7'), { action: 'reject', promptId: 7 });
+    assert.equal(parseApprovalId('prompt_again_long_1'), null);
+  });
+});

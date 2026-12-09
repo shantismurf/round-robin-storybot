@@ -48,6 +48,16 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('txtDelete', 'Delete', 'en', 1),
 ('txtApproved', 'Approved', 'en', 1),
 ('txtRejected', 'Rejected', 'en', 1),
+-- Generic approve and reject buttons, shared by tag review and the new-FFF-prompt approval post.
+-- Renamed from btnTagApprove and btnTagReject when /prompt arrived.
+('btnApprove', '✅ Approve', 'en', 1),
+('btnReject', '❌ Reject', 'en', 1),
+-- Who reviewed something and when, under a reviewed tag or prompt. Renamed from txtTagStatus.
+('txtReviewStatus', '-# [emoji_status] by [reviewed_by] on [reviewed_at]', 'en', 1),
+-- Embed colours. cfgBrandColor is the bot's red (the Tumblr blog's), used for /prompt, Ground Rules
+-- and closed stories. cfgWarningColor is the softer red for confirms and conflict warnings.
+('cfgBrandColor', '#B71F1F', 'en', 1),
+('cfgWarningColor', '#FF6B6B', 'en', 1),
 ('txtActionCancelled', 'Cancelled.', 'en', 1),
 ('txtActionSessionExpired', 'Your session has expired. Please try again.', 'en', 1),
 ('txtNotActiveWriter', 'You are not an active writer in this story.', 'en', 1),

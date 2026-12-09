@@ -147,7 +147,6 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('txtEditRestoreConfirmMulti', 'Restore this version? This will replace your entire current entry, including content not shown on this page, and will alter the story''s turn count.', 'en', 1),
 ('txtEditRestoreConfirmTitle', 'Confirm Restore', 'en', 1),
 ('btnEditRestoreConfirm', 'Confirm Restore', 'en', 1),
-('btnEditRestoreCancel', 'Cancel', 'en', 1),
 -- Added: Manage Entries consolidation — author entry picker (/story edit with no turn given)
 -- and the "Back to entries list" button shared by both the admin and author pickers
 ('btnEditBackToList', '← Back to List', 'en', 1),

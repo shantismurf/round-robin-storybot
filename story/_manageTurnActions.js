@@ -1,5 +1,5 @@
 import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, MessageFlags } from 'discord.js';
-import { getConfigValue, log, replaceTemplateVariables, discordTimestamp } from '../utilities.js';
+import { getConfigValue, log, replaceTemplateVariables, discordTimestamp, configColor } from '../utilities.js';
 import { PickNextWriter, NextTurn, skipActiveTurn, postStoryThreadActivity } from './_turn.js';
 import { notifyTurnWriter } from './_writerNotice.js';
 import { getActiveThreadId } from '../storybot.js';
@@ -513,13 +513,14 @@ export async function handleTurnActionModal(connection, interaction, manageState
       const preview = entry.content.length > 300 ? entry.content.slice(0, 300) + '…' : entry.content;
 
       const [deleteCfg] = await Promise.all([
-        getConfigValue(connection, ['txtTurnDeleteEntryConfirmTitle', 'txtTurnDeleteEntryConfirmNote', 'btnTurnDeleteEntryConfirm', 'btnCancel'], guildId)
+        getConfigValue(connection, ['txtTurnDeleteEntryConfirmTitle', 'txtTurnDeleteEntryConfirmNote', 'btnTurnDeleteEntryConfirm', 'btnCancel', 'cfgWarningColor'], guildId)
       ]);
       const embed = new EmbedBuilder()
         .setTitle(replaceTemplateVariables(deleteCfg.txtTurnDeleteEntryConfirmTitle, { turn_number: turnNumber, writer_name: entry.discord_display_name }))
         .setDescription(preview)
-        .addFields({ name: '​', value: deleteCfg.txtTurnDeleteEntryConfirmNote })
-        .setColor(0xff6b6b);
+        .addFields({ name: '​', value: deleteCfg.txtTurnDeleteEntryConfirmNote });
+      const warningColor = configColor(deleteCfg, 'cfgWarningColor', 'deleteentry confirm');
+      if (warningColor !== null) embed.setColor(warningColor);
 
       const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder()

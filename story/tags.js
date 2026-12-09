@@ -138,7 +138,7 @@ export async function handleEditTagsButton(connection, interaction, pageIndex = 
   const threadId = storyRows.length ? getActiveThreadId(storyRows[0]) : null;
 
   const cfg = await getConfigValue(connection, [
-    'txtTagPendingTitle', 'txtTagNoPending', 'btnTagApprove', 'btnTagReject', 'txtTagVoteCount'
+    'txtTagPendingTitle', 'txtTagNoPending', 'btnApprove', 'btnReject', 'txtTagVoteCount'
   ], guildId);
 
   if (rows.length === 0) {
@@ -171,7 +171,7 @@ export async function handleTagReviewNav(connection, interaction) {
   const threadId = storyRows.length ? getActiveThreadId(storyRows[0]) : null;
 
   const cfg = await getConfigValue(connection, [
-    'txtTagPendingTitle', 'txtTagNoPending', 'btnTagApprove', 'btnTagReject', 'txtTagVoteCount'
+    'txtTagPendingTitle', 'txtTagNoPending', 'btnApprove', 'btnReject', 'txtTagVoteCount'
   ], guildId);
 
   if (rows.length === 0) {
@@ -220,11 +220,11 @@ export async function buildTagReviewPanel(rows, pageIndex, storyId, storyTitle, 
       .setDisabled(pageIndex === 0),
     new ButtonBuilder()
       .setCustomId(`story_tag_approve_${tag.submission_id}_${storyId}_${pageIndex}`)
-      .setLabel(cfg.btnTagApprove)
+      .setLabel(cfg.btnApprove)
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId(`story_tag_reject_${tag.submission_id}_${storyId}_${pageIndex}`)
-      .setLabel(cfg.btnTagReject)
+      .setLabel(cfg.btnReject)
       .setStyle(ButtonStyle.Danger),
     new ButtonBuilder()
       .setCustomId(`story_tag_review_next_${storyId}_${pageIndex + 1}`)
@@ -271,7 +271,7 @@ export async function handleViewTagsNav(connection, interaction) {
   const threadId = storyRows.length ? getActiveThreadId(storyRows[0]) : null;
 
   const cfg = await getConfigValue(connection, [
-    'txtTagPendingTitle', 'txtTagVoteCount', 'txtTagVoteNote', 'btnTagApprove', 'btnTagReject'
+    'txtTagPendingTitle', 'txtTagVoteCount', 'txtTagVoteNote', 'btnApprove', 'btnReject'
   ], guildId);
 
   const pages = [];
@@ -320,11 +320,11 @@ export async function handleViewTagsNav(connection, interaction) {
     components.push(new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId(`story_tag_approve_${tag.submission_id}_${storyId}`)
-        .setLabel(cfg.btnTagApprove)
+        .setLabel(cfg.btnApprove)
         .setStyle(ButtonStyle.Success),
       new ButtonBuilder()
         .setCustomId(`story_tag_reject_${tag.submission_id}_${storyId}`)
-        .setLabel(cfg.btnTagReject)
+        .setLabel(cfg.btnReject)
         .setStyle(ButtonStyle.Danger)
     ));
   }
@@ -383,11 +383,11 @@ export async function handleTagReviewButton(connection, interaction) {
 
   await interaction.deferUpdate();
 
-  const cfg = await getConfigValue(connection, ['txtTagApproved', 'txtTagRejected', 'txtTagStatus', 'txtApproved', 'txtRejected'], guildId);
+  const cfg = await getConfigValue(connection, ['txtTagApproved', 'txtTagRejected', 'txtReviewStatus', 'txtApproved', 'txtRejected'], guildId);
 
   const isApprove = action === 'approve';
   const emojiStatus = isApprove ? `✅ ${cfg.txtApproved}` : `❌ ${cfg.txtRejected}`;
-  const statusLine = replaceTemplateVariables(cfg.txtTagStatus, {
+  const statusLine = replaceTemplateVariables(cfg.txtReviewStatus, {
     emoji_status: emojiStatus,
     reviewed_by: reviewerName,
     reviewed_at: `<t:${Math.floor(reviewedAt / 1000)}:d> <t:${Math.floor(reviewedAt / 1000)}:T>`
@@ -467,7 +467,7 @@ export async function handleTagReviewButton(connection, interaction) {
   );
 
   const actionCfg = await getConfigValue(connection, [
-    'txtTagPendingTitle', 'txtTagNoPending', 'btnTagApprove', 'btnTagReject',
+    'txtTagPendingTitle', 'txtTagNoPending', 'btnApprove', 'btnReject',
     'txtTagVoteCount', 'txtTagApproved', 'txtTagRejected'
   ], guildId);
 

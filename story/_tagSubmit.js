@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags } from 'discord.js';
-import { getConfigValue, log, sanitizeModalInput, checkIsAdmin, checkIsCreator, replaceTemplateVariables, resolveStoryId } from '../utilities.js';
+import { getConfigValue, log, sanitizeModalInput, checkIsAdmin, checkIsCreator, replaceTemplateVariables, resolveStoryId, configColor } from '../utilities.js';
 import { getActiveThreadId } from '../storybot.js';
 import { WRITER_STATUS } from '../constants.js';
 
@@ -203,13 +203,14 @@ export async function handleTagDeleteButton(connection, interaction) {
   }
 
   const cfg = await getConfigValue(connection, [
-    'txtTagDeleteConfirmTitle', 'txtTagDeleteConfirmBody', 'btnTagDeleteConfirm', 'btnCancel'
+    'txtTagDeleteConfirmTitle', 'txtTagDeleteConfirmBody', 'btnTagDeleteConfirm', 'btnCancel', 'cfgWarningColor'
   ], guildId);
 
   const embed = new EmbedBuilder()
     .setTitle(cfg.txtTagDeleteConfirmTitle)
-    .setDescription(replaceTemplateVariables(cfg.txtTagDeleteConfirmBody, { tag_text: tagText }))
-    .setColor(0xed4245);
+    .setDescription(replaceTemplateVariables(cfg.txtTagDeleteConfirmBody, { tag_text: tagText }));
+  const warningColor = configColor(cfg, 'cfgWarningColor', 'tag delete confirm');
+  if (warningColor !== null) embed.setColor(warningColor);
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()

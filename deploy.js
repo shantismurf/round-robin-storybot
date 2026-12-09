@@ -7,7 +7,9 @@
  * Steps:
  *   1. Database migrations  — database-setup.js  — adds any new columns/keys to existing tables
  *   2. Config sync          — sync-config.js     — inserts missing config keys, updates changed values
- *   3. Command registration — deploy-commands.js — registers slash commands with Discord (guild or global)
+ *   3. Prompt sync          — sync-prompts.js    — syncs db/prompt_files/*.json into prompt_library
+ *   4. Command registration — deploy-commands.js — registers slash commands with Discord (guild or global)
+ *   5. Hub post sync        — faq.js, privacy-policy.js, broadcast.js
  */
 
 import { fileURLToPath } from 'url';
@@ -15,6 +17,7 @@ import { DB, loadConfig, formattedDate, getConfigValue } from './utilities.js';
 import { setupDatabase, dbSetup } from './database-setup.js';
 import { deployCommands } from './deploy-commands.js';
 import { syncConfig } from './sync-config.js';
+import { syncPrompts } from './sync-prompts.js';
 import { syncFaqPosts } from './faq.js';
 import { syncPrivacyPolicy } from './privacy-policy.js';
 import { BROADCAST_ARMED, sendBroadcast } from './broadcast.js';
@@ -27,27 +30,40 @@ function header(label) {
 }
 
 async function stepMigrations(config, connection) {
-  header('Step 1 of 3 — Database schema + migrations');
+  header('Step 1 of 5 — Database schema + migrations');
   await setupDatabase(config);  // creates tables from init.sql if this is a fresh install
   await dbSetup(connection);    // applies incremental migrations to existing tables
   console.log(`${formattedDate()}: Migrations complete.`);
 }
 
 async function stepSyncConfig(connection) {
-  header('Step 2 of 3 — Config sync');
+  header('Step 2 of 5 — Config sync');
   const result = await syncConfig(connection);
   console.log(`\n${formattedDate()}: Config sync complete.`);
   return result ?? { changedFiles: new Set() };
 }
 
+async function stepSyncPrompts(connection) {
+  header('Step 3 of 5 — Prompt sync');
+  // A bad prompt file must not stop the bot from starting: /prompt keeps serving whatever is
+  // already in the table, and the error is in the container log (this runs before login, so it
+  // never reaches Hub #logs).
+  try {
+    const result = await syncPrompts(connection);
+    console.log(`\n${formattedDate()}: Prompt sync complete: ${result.inserted} added, ${result.updated} changed, ${result.extras} only in the table, ${result.problems} skipped.`);
+  } catch (err) {
+    console.error(`${formattedDate()}: Prompt sync FAILED, prompt_library left as it was: ${err?.stack ?? err}`);
+  }
+}
+
 async function stepDeployCommands(config) {
-  header('Step 3 of 4 — Slash command registration');
+  header('Step 4 of 5 — Slash command registration');
   await deployCommands(config);
   console.log(`\n${formattedDate()}: Command registration complete.`);
 }
 
 async function stepSyncHubPosts(config, connection, changedFiles) {
-  header('Step 4 of 4 — Hub post sync (FAQ + privacy policy + broadcast)');
+  header('Step 5 of 5 — Hub post sync (FAQ + privacy policy + broadcast)');
   if (config.testMode) {
     console.log(`${formattedDate()}: Test mode — skipping hub post sync.`);
     return;
@@ -115,6 +131,7 @@ export async function main() {
   try {
     await stepMigrations(config, connection);
     const { changedFiles } = await stepSyncConfig(connection);
+    await stepSyncPrompts(connection);
     await stepDeployCommands(config);
     await stepSyncHubPosts(config, connection, changedFiles);
 

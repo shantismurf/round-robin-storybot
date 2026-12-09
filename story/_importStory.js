@@ -24,7 +24,7 @@ import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags,
   ModalBuilder, LabelBuilder, FileUploadBuilder,
 } from 'discord.js';
-import { getConfigValue, log, replaceTemplateVariables } from '../utilities.js';
+import { getConfigValue, log, replaceTemplateVariables, configColor } from '../utilities.js';
 import { parseEntryDelimiter, parseExportStamp } from './_exportText.js';
 import { buildExportFilename } from './_exportData.js';
 import { splitStoryFile, planStoryImport } from './_importPlan.js';
@@ -42,7 +42,7 @@ import { updateEntryContent } from './_entryContent.js';
 // instructions line, for the reason the entry one does: the label says enough.
 export const IMPORT_STORY_CONFIG_KEYS = [
   'btnManageEntriesImport', 'txtImportStoryModalTitle', 'lblEditImportFile',
-  'txtImportStoryConfirmTitle', 'txtImportStoryConfirm',
+  'txtImportStoryConfirmTitle', 'txtImportStoryConfirm', 'cfgWarningColor',
   'txtImportStoryRow', 'txtImportStoryRowRemoved', 'txtImportStoryNoteMoved',
   'txtImportStoryNoteWriter',
   'txtImportStoryNoteRemoved', 'txtImportStoryNoteRestored', 'txtImportStoryNoteConflict',
@@ -298,10 +298,11 @@ export async function handleImportStoryModalSubmit(connection, interaction, stor
 
   const embed = new EmbedBuilder()
     .setTitle(cfg.txtImportStoryConfirmTitle)
-    .setDescription(`${lead}\n\n${description}\n\n${tail}`)
-    // Red when something is being taken away or overwritten unknowingly, which is when the
-    // editor should read the list rather than the button.
-    .setColor(plan.removals > 0 || plan.conflicts > 0 ? 0xff6b6b : 0x99aab5);
+    .setDescription(`${lead}\n\n${description}\n\n${tail}`);
+  // Warning red when something is being taken away or overwritten unknowingly, which is when the
+  // editor should read the list rather than the button.
+  const confirmColor = plan.removals > 0 || plan.conflicts > 0 ? configColor(cfg, 'cfgWarningColor', 'import story confirm') : 0x99aab5;
+  if (confirmColor !== null) embed.setColor(confirmColor);
 
   // No Cancel: the confirmation is ephemeral, so dismissing it is the way out (LeeAnn,
   // 2026-10-22). Danger-styled, because applying removes turns and overwrites prose.

@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
-import { getConfigValue, log, replaceTemplateVariables, trimTrailingEmoji, discordTimestamp } from '../utilities.js';
+import { getConfigValue, log, replaceTemplateVariables, trimTrailingEmoji, discordTimestamp, configColor } from '../utilities.js';
 import { ratingCodes, ratingBadgeKey, warningOptions, dynamicOptions, formatWarnings, isStoryJoinable } from './_metadata.js';
 import { resolveGroundRules, parseGroundRulesText, effectiveGroundRulesText, buildGroundRulesEmbed } from './_groundRules.js';
 import { getActiveThreadId } from '../storybot.js';
@@ -139,7 +139,7 @@ export async function updateStoryStatusMessage(connection, guild, storyId) {
       'lblStatusCurrentTurn', 'lblStatusNextWriter', 'lblStatusEntries', 'lblStatusWriterList', 'lblStatusInactiveHeading',
       'txtStarted', 'txtUpdated',
       'lblMetaRating', 'lblMetaMainRelationship', 'lblMetaOtherRelationships', 'lblMetaWarnings', 'lblMetaCharacters', 'lblMetaTags',
-      'lblMetaDynamic', 'lblMetaGroundRules', 'cfgGroundRulesColor', 'cfgGroundRules', 'txtGroundRulesDefaultVocabulary',
+      'lblMetaDynamic', 'lblMetaGroundRules', 'cfgBrandColor', 'cfgGroundRules', 'txtGroundRulesDefaultVocabulary',
       'txtStatusWriterListMore',
       'txtStatusDelayedStarts', 'txtStatusDelayWriters', 'txtOr',
       ratingBadgeCfgKey,
@@ -158,7 +158,9 @@ export async function updateStoryStatusMessage(connection, guild, storyId) {
 
     const statusMap = { [STORY_STATUS.ACTIVE]: `▶️ ${txtActive}`, [STORY_STATUS.PAUSED]: `⏸️ ${txtPaused}`, [STORY_STATUS.CLOSED]: `🔒 ${txtClosed}`, [STORY_STATUS.DELAYED]: `⏳ ${txtDelayed}` };
     const orderMap = { 1: `🎲 ${txtOrderRandom}`, 2: `🔄 ${txtOrderRoundRobin}`, 3: `📋 ${txtOrderFixed}` };
-    const colorMap = { 1: 0x57f287, 2: 0xfee75c, 3: 0xed4245 };
+    // Closed takes the brand red from config. If that key is missing, configColor logs it and a
+    // closed story falls through to the default blurple below.
+    const colorMap = { [STORY_STATUS.ACTIVE]: 0x57f287, [STORY_STATUS.PAUSED]: 0xfee75c, [STORY_STATUS.CLOSED]: configColor(cfg, 'cfgBrandColor', 'updateStoryStatusMessage') };
 
     const activeWriters = writers.filter(w => w.sw_status === WRITER_STATUS.ACTIVE);
     // A delayed story says when it starts beside "Delayed" (LeeAnn, 2026-11-14) -- the same active

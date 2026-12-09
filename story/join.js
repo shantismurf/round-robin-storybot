@@ -77,7 +77,7 @@ export async function buildJoinEmbed(connection, state) {
   const cfg = await getConfigValue(connection, [
     'txtJoinEmbedDesc', 'lblJoinPrivacy', 'lblJoinNotifications',
     'lblJoinPenName', 'txtJoinPenNameNotSet', 'btnJoinSetPenName', 'btnJoinConfirm', 'btnCancel',
-    'lblMetaGroundRules', 'cfgGroundRulesColor', 'cfgGroundRules', 'txtGroundRulesDefaultVocabulary',
+    'lblMetaGroundRules', 'cfgBrandColor', 'cfgGroundRules', 'txtGroundRulesDefaultVocabulary',
   ], guildId);
 
   const embed = new EmbedBuilder()

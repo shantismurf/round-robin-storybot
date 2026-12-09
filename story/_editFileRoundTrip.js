@@ -24,7 +24,7 @@ import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags,
   ModalBuilder, LabelBuilder, FileUploadBuilder,
 } from 'discord.js';
-import { getConfigValue, log, replaceTemplateVariables, chunkEntryContent } from '../utilities.js';
+import { getConfigValue, log, replaceTemplateVariables, chunkEntryContent, configColor } from '../utilities.js';
 import { promoteToPanel } from './_editPanelReply.js';
 import { buildEntryDelimiter, parseEntryDelimiter, buildExportStamp, parseExportStamp } from './_exportText.js';
 import { buildExportFilename } from './_exportData.js';
@@ -39,7 +39,7 @@ import { updateEntryContent } from './_entryContent.js';
 export const EDIT_FILE_CONFIG_KEYS = [
   'btnEditExportFile', 'txtEditExportFileInstructions',
   'btnEditImportFile', 'txtEditImportModalTitle', 'lblEditImportFile',
-  'txtEditImportConfirmTitle', 'txtEditImportConfirm', 'txtEditImportConflict',
+  'txtEditImportConfirmTitle', 'txtEditImportConfirm', 'txtEditImportConflict', 'cfgWarningColor',
   'txtEditImportSuccess', 'txtEditImportNoChange',
   // One message covers both ways a file can fail to be this entry's: it is another entry's, or
   // it has no turn line at all. Either way the first line is wrong and the fix is the same.
@@ -343,8 +343,9 @@ export async function handleImportModalSubmit(connection, interaction, state) {
 
   const embed = new EmbedBuilder()
     .setTitle(cfg.txtEditImportConfirmTitle)
-    .setDescription(`${body}${conflictNote}`)
-    .setColor(conflictAt ? 0xff6b6b : 0x99aab5);
+    .setDescription(`${body}${conflictNote}`);
+  const confirmColor = conflictAt ? configColor(cfg, 'cfgWarningColor', 'edit file import confirm') : 0x99aab5;
+  if (confirmColor !== null) embed.setColor(confirmColor);
 
   // No Cancel: the whole confirmation is ephemeral, so dismissing the message is the way out,
   // and this panel carries no panel-level Cancel anywhere else either (LeeAnn, 2026-10-22).

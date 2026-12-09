@@ -10,7 +10,7 @@
  * delete-and-recreate.
  */
 import { EmbedBuilder } from 'discord.js';
-import { log, replaceTemplateVariables } from '../utilities.js';
+import { replaceTemplateVariables, configColor } from '../utilities.js';
 
 export const GROUND_RULES_MAX_RULES = 10;
 export const GROUND_RULES_LABEL_MAX = 40;
@@ -237,8 +237,8 @@ export function formatGroundRulesBlock(rules) {
  * three sites are in three modules and had already drifted once (all three showed a quoted,
  * comma-joined label list with no descriptions at all).
  *
- * cfg must carry lblMetaGroundRules (the emoji title) and cfgGroundRulesColor (the border, as
- * '#RRGGBB' — same form as cfgWeeklyRoundupColor, the colour already in config). Deliberately no
+ * cfg must carry lblMetaGroundRules (the emoji title) and cfgBrandColor (the border, the bot's
+ * brand red as '#RRGGBB', which replaced cfgGroundRulesColor with /prompt). Deliberately no
  * subtext line under it:
  * txtGroundRulesDesc ("Select rules for story tone and writer conduct.") was tried there and
  * removed the same day — it is instruction text for the picker, and a reader of a story's rules
@@ -260,18 +260,8 @@ export function buildGroundRulesEmbed(cfg, rules, { intro = null } = {}) {
   // No fallback colour: per CLAUDE.md a missing config value is an error to log, not something to
   // paper over. Left unset rather than thrown, because setColor(NaN) throws and would take the
   // whole status post down with it — the same failure mode the render caps exist to prevent.
-  const color = groundRulesColor(cfg);
+  const color = configColor(cfg, 'cfgBrandColor', 'buildGroundRulesEmbed');
   if (color !== null) embed.setColor(color);
   return embed;
 }
 
-/** Parses cfgGroundRulesColor's '#RRGGBB' into the integer EmbedBuilder wants. */
-function groundRulesColor(cfg) {
-  const raw = cfg.cfgGroundRulesColor;
-  const parsed = typeof raw === 'string' ? parseInt(raw.replace('#', ''), 16) : NaN;
-  if (Number.isNaN(parsed)) {
-    log(`buildGroundRulesEmbed: cfgGroundRulesColor missing or unparseable (got ${JSON.stringify(raw)}) — embed rendered with no border colour`, { show: true });
-    return null;
-  }
-  return parsed;
-}
