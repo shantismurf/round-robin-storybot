@@ -10,6 +10,7 @@ work — see [plans/PLAN-sequencing-and-priorities.md](plans/PLAN-sequencing-and
 
 # Pending
 
+- **FFF gap prompts** — 2026-12-09. `db/prompt_files/fff.json` is missing 22 early prompts (#36 to #98) and #152. LeeAnn runs `fetch-fff-gaps.mjs` (project files), then they go into fff.json and a Redeploy. #1 to #29 are lost with the old blog.
 - **Story thread announcements update** — LeeAnn, 2026-11-19. The activity log (added in `31753fc`, March 2026) posts turn start, skip, timeout, writer join and admin removal to the story thread. Add the relevant status changes it misses:
   - a writer leaving on their own (no reason on record for its absence)
   - a writer pausing or unpausing (changes the turn rotation)

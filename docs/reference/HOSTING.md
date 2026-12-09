@@ -53,6 +53,11 @@ a **File Mount** at `/app/config.json`, so redeploys don't touch it. The format 
 the move is `db.host`, now `10.0.1.1`, which is the address the bot's container uses to reach
 MariaDB on the VM. The code reads only `config.json`, not environment variables.
 
+`tumblrApiKey` (added with `/prompt`) is the Tumblr API key the weekly `fffPromptFetch` job uses
+to read new Flash Fiction Friday prompts. Add it to the File Mount in Coolify before the Redeploy.
+Without it the job logs "no tumblrApiKey" to Hub #logs once a week and does nothing else, and
+`/prompt` still works from the prompts already in the database.
+
 ## Running scripts by hand
 
 This used to be impossible. Now the helper scripts in `helper/` can run inside the bot's

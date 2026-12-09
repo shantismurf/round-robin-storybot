@@ -49,7 +49,7 @@ export const EDIT_PANEL_CONFIG_KEYS = [
   'btnEditHistNextPage', 'btnEditHistOlder', 'btnEditBackToEntry',
   'lblPageJumpPlaceholder', 'lblPageJumpOption',
   'txtEditRestoreConfirmMulti',
-  'txtEditRestoreConfirmTitle', 'btnEditRestoreConfirm', 'btnEditRestoreCancel',
+  'txtEditRestoreConfirmTitle', 'btnEditRestoreConfirm',
   'txtEditHistoryVersionTitle', 'txtEditHistoryEditedBy',
   'txtEditHistoryChangeTitle', 'txtEditHistoryChangeBy',
   'txtEditHistoryWriterChanged', 'txtEditHistoryMoved',

@@ -30,6 +30,53 @@ Nothing yet.
 
 ---
 
+## 3.14.0 — 2026-12-09
+
+Provenance: written alongside the work. Plan: `docs/plans/completed/PLAN-prompt.md`.
+
+### Added
+- **`/prompt`, a random writing prompt.** Public embed, works in any channel or thread and
+  before setup (exempt from the setup gate). Optional `type`: Short, Long, Dialog or FFF. No
+  repeats per server and type until 25 others have come up (or half a small pool), kept in
+  memory. Long picks Flash Fiction Friday or our own list 50/50 before picking a prompt, so FFF's
+  larger list doesn't drown ours out. `commands/prompt.js`, `story/_prompt.js`.
+- **Try again button** on every prompt (`btnPromptTryAgain`). The asker rerolls in place with
+  the same filter; anyone else gets their own prompt in a new message.
+- **Flash Fiction Friday prompts, credited.** Each shows its number, author and a link to the
+  original post (`txtPromptFffCredit`). Our own show `txtPromptTypeLine` ("Prompt Type: Short").
+- **`prompt_library` table** (migration 029) and **prompt sync** (`sync-prompts.js`), a deploy
+  step after config sync. `db/prompt_files/fff.json` (332 FFF prompts) and `storybot.json` (315
+  short, 166 long, 68 dialog) are the source of truth, synced like config: files win, table-only
+  rows reported and left alone. A failed sync is logged and startup carries on.
+- **Weekly `fffPromptFetch` job** (`story/_fffFetch.js`): reads FFF's newest 20 Tumblr posts
+  with the new `tumblrApiKey` in config.json, adds new prompt numbers hidden, and posts each to
+  Hub #logs with Approve / Reject for the Hub owner (`txtPromptApproveNotAllowed` for anyone
+  else). Parsing ported from LeeAnn's `fetch-fff-clean.mjs`. First run 10 minutes after startup.
+- **`cfgBrandColor`** (#B71F1F, the bot's red) and **`cfgWarningColor`** (#FF6B6B), read through
+  a new `configColor()` helper in `utilities.js` that logs and leaves the border unset when a
+  colour is missing.
+- One sentence about `/prompt` in `txtHelpOverviewWriting`.
+
+### Changed
+- Ground Rules embeds and the Closed status colour use `cfgBrandColor` (Ground Rules was #ED4245).
+- Restore-version confirm, delete-entry confirm, edit-file and import conflict warnings and the
+  tag-delete confirm use `cfgWarningColor`. The tag-delete confirm moves from #ED4245 to #FF6B6B.
+- The restore-version confirm fetches its own keys instead of reading `state.editCfg`, and uses
+  the generic `btnCancel`.
+- `deploy.js` step headers renumbered for the new prompt sync step (1 to 5 of 5).
+
+### Removed
+- `cfgGroundRulesColor`: replaced by the generic `cfgBrandColor`, which is also used by /prompt
+  and closed stories.
+- `btnTagApprove`, `btnTagReject`, `txtTagStatus`: renamed `btnApprove`, `btnReject`,
+  `txtReviewStatus` so the new-prompt approval post can share them with tag review.
+- `btnEditRestoreCancel`: duplicated the generic `btnCancel`.
+- The hard-coded English fallbacks (`?? 'Confirm Restore'` and three more) in
+  `story/_editHistory.js`'s restore confirm. All four keys exist, and a missing one now logs.
+- All five retired keys are on `helper/cleanup.js`'s ORPHAN_KEYS list.
+
+---
+
 ## 3.12.2 — 2026-12-03
 
 Provenance: written alongside the work. Absorbs the Unreleased items below it.

@@ -162,6 +162,8 @@ Normal/slow turn    → no bot feed post; the turn thread is created on the feed
 Any command on a server with no cfgStoryFeedChannelId
   → index.js blocks it and replies with getSetupRequiredMessage()
 
+  /prompt is exempt too: it touches no stories, so a new server can use it before setup.
+
   Two exemptions, so a stuck admin always has a way forward:
     /storyadmin setup    → handleSetup prepends the same message above the panel
     any `help` subcommand → handleHelp / handleWriterHelp / handleAdminHelp prepend it
@@ -178,6 +180,30 @@ Commands are registered globally in production and are **guild-only** — all th
 `setContexts(InteractionContextType.Guild)`, so they are not offered in DMs with the bot, where
 nothing the bot does would work. Before 3.5.5 they were offered there and dead-ended on the
 guild guard. See `docs/plans/PLAN-dm-support.md`.
+
+### `/prompt` Command Flow
+
+```
+/prompt [type: Short | Long | Dialog | FFF]   (anyone, any channel or thread, works before setup)
+  → story/_prompt.js picks a visible prompt from prompt_library
+      Short  = one-word prompts (ours and FFF's)
+      Long   = two words or more: FFF or ours chosen 50/50 first, then a prompt from that side
+      Dialog = our dialog lines
+      FFF    = every Flash Fiction Friday prompt
+      blank  = the whole library
+    skipping the server's last 25 picks for that type (or half the pool if it is small)
+  → public embed, brand red:
+      ## <prompt>
+      -# Prompt #382 by @author • view on the Flash Fiction Friday Blog   (FFF prompts)
+      -# Prompt Type: Short                                               (our prompts)
+    with one button: "Don't like this one? Try again!"
+      clicked by the asker → rerolls in place, same type
+      clicked by anyone else → their own new prompt, same type, in a new message
+  → nothing left for that type → errProcessingRequest (ephemeral), logged to Hub #logs
+```
+
+New FFF prompts arrive through the weekly `fffPromptFetch` job (see Background Job Flows) and
+stay hidden until the Hub owner approves them.
 
 ### `/storyadmin` Command Flows
 
@@ -265,6 +291,16 @@ turnSlowReminder job (slow mode only)
   → DM (txtDMTurnReminderSlow) or mention (txtMentionTurnReminderSlow)
   → inserts new turnSlowReminder job for reminder_timing hours later
   → cancelled on turn end (finalize/skip/timeout) or story pause
+
+fffPromptFetch job (weekly, global)
+  → queues next week's run first
+  → reads Flash Fiction Friday's newest 20 Tumblr posts (tumblrApiKey in config.json)
+  → adds each new prompt number to prompt_library, hidden
+  → posts each to Hub #logs as /prompt would show it, with Approve / Reject
+      Hub owner only (anyone else: txtPromptApproveNotAllowed)
+      Approve → unhidden, live at once. Reject → stays hidden.
+      Either way the post gets "✅ Approved by X on <date>" and loses its buttons.
+  → a wrong title: Reject, then fix it in db/prompt_files/fff.json and Redeploy
 ```
 
 ---

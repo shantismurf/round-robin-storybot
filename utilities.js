@@ -832,3 +832,17 @@ export async function replyValidationError(connection, interaction, content, det
     interaction.deleteReply().catch(err => log(`replyValidationError: could not delete reply (likely already dismissed): user=${interaction.user?.username}: ${err?.message ?? err}`, { show: false, guildName: interaction.guild?.name }));
   }, seconds * 1000).unref?.();
 }
+
+/**
+ * Reads a '#RRGGBB' colour config key out of an already-fetched cfg object and returns the
+ * integer EmbedBuilder.setColor() wants, or null when the key is missing or malformed. No
+ * fallback colour: per CLAUDE.md a missing config value is logged, not papered over. Callers
+ * skip setColor() on null, because setColor(NaN) throws and would take the whole post down.
+ * Shared by every embed that takes cfgBrandColor or cfgWarningColor.
+ */
+export function configColor(cfg, key, context) {
+  const raw = cfg?.[key];
+  if (typeof raw === 'string' && /^#[0-9a-f]{6}$/i.test(raw)) return parseInt(raw.slice(1), 16);
+  log(`${context}: ${key} missing or unparseable (got ${JSON.stringify(raw)}), embed sent with no border colour`, { show: true });
+  return null;
+}

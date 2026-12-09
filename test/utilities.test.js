@@ -386,3 +386,12 @@ describe('replyActionFailed', () => {
     await replyActionFailed(i, 'oops');
   });
 });
+
+describe('configColor', async () => {
+  const { configColor } = await import('../utilities.js');
+  test('parses #RRGGBB and returns null for missing or bad values', () => {
+    assert.equal(configColor({ cfgBrandColor: '#B71F1F' }, 'cfgBrandColor', 'test'), 0xB71F1F);
+    assert.equal(configColor({ cfgBrandColor: 'cfgBrandColor' }, 'cfgBrandColor', 'test'), null);
+    assert.equal(configColor({}, 'cfgWarningColor', 'test'), null);
+  });
+});

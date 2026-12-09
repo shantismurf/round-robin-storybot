@@ -7,6 +7,7 @@ import { postStoryFeedActivationAnnouncement } from './announcements.js';
 import { handleWeeklyRoundup, scheduleNextRoundup } from './story/roundup.js';
 import { getActiveThreadId } from './storybot.js';
 import { resolveFeedChannelId } from './story/_metadata.js';
+import { runFffPromptFetch, scheduleFffPromptFetch, queueNextFffPromptFetch } from './story/_fffFetch.js';
 
 const JOB_POLL_INTERVAL_MS = 60 * 1000;
 const JOB_MAX_ATTEMPTS = 3;
@@ -34,6 +35,7 @@ export async function startJobRunner(connection, client) {
   }
   log('Job runner started, polling every 60s', { show: true });
   await scheduleDepartedWriterAudit(connection);
+  await scheduleFffPromptFetch(connection);
   setInterval(() => runDueJobs(connection, client), JOB_POLL_INTERVAL_MS);
 }
 
@@ -137,6 +139,10 @@ async function processJob(connection, client, job) {
         break;
       case 'departedWriterAudit':
         await handleDepartedWriterAudit(connection, client);
+        break;
+      case 'fffPromptFetch':
+        await queueNextFffPromptFetch(connection);
+        await runFffPromptFetch(connection, client);
         break;
       default:
         log(`Unknown job type: ${job.job_type} (job_id=${job.job_id})`, { show: true });

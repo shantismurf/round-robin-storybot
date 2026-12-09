@@ -18,6 +18,10 @@ For config string keys, see `config_roadmap.md`.
 | `story/_starterOpening.js` | `seedStarterOpening`: the stranger's writer row, ended Turn 1 and confirmed entry, inside CreateStory's transaction | ~40 |
 | `job-runner.js` | Background job polling and execution | ~250 |
 | `deploy.js` | CLI deploy, run on every bot start: migrations, config sync, command registration, hub post sync (FAQ + privacy policy + gated broadcast) | ~125 |
+| `sync-prompts.js` | Prompt sync, run by `deploy.js` after config sync: `db/prompt_files/fff.json` and `storybot.json` into `prompt_library`, files win like `sync-config.js` (inserts missing, overwrites changed text/author/link/hidden/kind, reports table-only rows and leaves them alone). Matches on `source` + `source_number`. FFF kind from word count, ours from the file section. A failure is logged and startup carries on | `syncPrompts`, `buildPromptRows`, `diffPromptRows`, `kindFromWordCount`, `readPromptFiles` |
+| `commands/prompt.js` | `/prompt` (optional `type`: Short / Long / Dialog / FFF). Guild only, allowed past the setup gate in `index.js`. Public embed with a Try again button: the asker rerolls in place, anyone else gets a fresh prompt in a new message. Also routes the Hub approval buttons (`prompt_fff_*`) | — |
+| `story/_prompt.js` | `/prompt` picker and embed: `pickPrompt` (per-server, per-filter no-repeat history in memory, last 25 or half the pool), `choosePrompt`, `buildPromptMessage`, `buildPromptEmbed` (`## prompt` plus `txtPromptFffCredit` or `txtPromptTypeLine`, `cfgBrandColor`), `buildTryAgainRow` / `parseTryAgainId` | ~170 |
+| `story/_fffFetch.js` | Weekly Flash Fiction Friday fetch: `runFffPromptFetch` (newest 20 posts from the Tumblr API with `tumblrApiKey`, parsing ported from LeeAnn's `fetch-fff-clean.mjs`, new numbers inserted hidden, one approval post per prompt in Hub #logs), `scheduleFffPromptFetch` / `queueNextFffPromptFetch`, `handleFffApprovalButton` (Hub owner only, Approve unhides, Reject keeps hidden, post edited with `txtReviewStatus`) | ~330 |
 | `sync-config.js` | Syncs SQL config files into the database; `setupOnlyKeys` excludes per-guild/system-singleton keys (e.g. `cfgPrivacyPolicyMessageId`) that are written programmatically, never by file sync | — |
 | `database-setup.js` | Schema creation + numbered `db/migrations/*.sql` runner (tracked in the `migrations` table, each applied once) | — |
 | `announcements.js` | Story feed announcement embeds | — |
@@ -130,6 +134,7 @@ Routed by `interaction.commandName` to the matching command in `client.commands`
 |--------|---------|
 | `storyadmin_*` | `storyadmin.handleButtonInteraction()` |
 | `catchup_*` or `mystory_*` | `mystory.handleButtonInteraction()` |
+| `prompt_*` | `prompt.handleButtonInteraction()`: `prompt_again_<filter>_<askerId>` (Try again), `prompt_fff_approve_<promptId>` / `prompt_fff_reject_<promptId>` (Hub approval) |
 | all others | `story.handleButtonInteraction()` |
 
 Duplicate button clicks (same user + customId already in-flight) are suppressed via `processingButtons` Set and logged at `show: false`.
@@ -155,6 +160,8 @@ Jobs are stored in the `job` table and polled every 60 seconds by `job-runner.js
 | `turnSlowReminder` | `handleSlowTurnReminder()` | Fires every `reminder_timing` hours to remind the writer of an open slow mode turn. Self-rescheduling: inserts a new job on fire. Cancelled on turn end or story pause. |
 | `weeklyRoundup` | `handleWeeklyRoundup()` (story/roundup.js) | Weekly summary post. Dedup via `job_log` table — `INSERT IGNORE` on `(job_type, guild_id, window_key)` ensures only the first execution per window posts. |
 | `departedWriterAudit` | `handleDepartedWriterAudit()` | Daily, global (not per-guild). Replaces the old `GuildMemberRemove`/`GuildBanAdd`-driven auto-sweep (removed along with the `GuildMembers` privileged intent) — checks guild membership once per distinct active/paused writer per guild, and if they're gone, posts one alert to the story feed channel listing every story they're still in, telling admins to run `/storyadmin sweep`. Self-rescheduling: inserts a new job 24h out on completion; `scheduleDepartedWriterAudit()` seeds the first one on startup if none is pending. |
+
+| `fffPromptFetch` | `runFffPromptFetch()` (story/_fffFetch.js) | Weekly, global. Reads Flash Fiction Friday's newest 20 Tumblr posts, adds new prompt numbers to `prompt_library` hidden, and posts each to Hub #logs with Approve/Reject. Next week's job is queued before the run, and the run never throws, so a bad week can't end the cycle. `scheduleFffPromptFetch()` seeds the first one 10 minutes after startup if none is pending. |
 
 Job retry: max 3 attempts, 5-minute delay between retries. Status codes: `0`=pending, `1`=in-progress, `2`=permanently failed, `3`=cancelled, `4`=completed.
 
@@ -203,6 +210,7 @@ Unique constraint on `(job_type, guild_id, window_key)` — duplicate insert fai
 | `sanitizeModalInput(input, maxLength, multiline)` | Normalizes whitespace from modal text inputs |
 | `splitAtParagraphs(text, maxLen)` | Splits embed text at paragraph boundaries |
 | `closeOrphanedGuildStories(conn, guildId)` | Bulk-closes a guild's stories on lost bot access (Discord `10004` Unknown Guild, or `50278` no mutual guilds surfaced via a forced re-fetch): ends any active turns, closes stories, cancels pending jobs |
+| `configColor(cfg, key, context)` | Parses a `#RRGGBB` colour key (`cfgBrandColor`, `cfgWarningColor`) from a fetched cfg object into the integer `setColor()` takes. Returns null and logs when missing, so callers skip `setColor()` rather than throw |
 | `logGuildEvent(conn, guildId, eventType, detail?)` | Non-fatal insert into `guild_event` (funnel instrumentation — see below); never throws, always called with the plain pool connection after any enclosing transaction has committed |
 
 ---

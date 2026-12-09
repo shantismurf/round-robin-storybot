@@ -78,7 +78,13 @@ const ORPHAN_KEYS = [
 'txtManageUnsavedChangesBody',
 'txtPanelTabHelper',
 'lblHelp2SectionBreak',
-'txtHelp2SectionBreak'
+'txtHelp2SectionBreak',
+// Added with /prompt: replaced by cfgBrandColor, btnCancel and the generic btnApprove/btnReject.
+'cfgGroundRulesColor',
+'btnEditRestoreCancel',
+'btnTagApprove',
+'btnTagReject',
+'txtTagStatus'
 ];
 
 async function main() {

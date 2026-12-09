@@ -217,7 +217,9 @@ async function main() {
           const subcommand = interaction.options.getSubcommand(false);
           const isSetupCommand = interaction.commandName === 'storyadmin' && subcommand === 'setup';
           const isHelpCommand = subcommand === 'help';
-          if (!isSetupCommand && !isHelpCommand && interaction.guild) {
+          // /prompt touches no stories, so a server can use it before setup.
+          const isPromptCommand = interaction.commandName === 'prompt';
+          if (!isSetupCommand && !isHelpCommand && !isPromptCommand && interaction.guild) {
             const setupMessage = await getSetupRequiredMessage(connection, interaction);
             if (setupMessage) {
               log(`Setup required: blocked /${interaction.commandName}${subcommand ? ` ${subcommand}` : ''}`, { show: true, guildName: interaction.guild.name });
@@ -274,7 +276,8 @@ async function main() {
           try {
             const isStoryadminButton = interaction.customId.startsWith('storyadmin_');
             const isMystoryButton = interaction.customId.startsWith('catchup_') || interaction.customId.startsWith('mystory_');
-            const commandName = isStoryadminButton ? 'storyadmin' : isMystoryButton ? 'mystory' : 'story';
+            const isPromptButton = interaction.customId.startsWith('prompt_');
+            const commandName = isStoryadminButton ? 'storyadmin' : isMystoryButton ? 'mystory' : isPromptButton ? 'prompt' : 'story';
             const command = interaction.client.commands.get(commandName);
             if (command && command.handleButtonInteraction) {
               await command.handleButtonInteraction(connection, interaction);

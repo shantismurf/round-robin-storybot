@@ -4,7 +4,7 @@
 // guideline — no behavior change, and no new state: still reads/writes the same pendingEditData
 // sessions (story/_state.js) and story_entry_edit rows edit.js always has.
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags } from 'discord.js';
-import { getConfigValue, log, chunkEntryContent, replaceTemplateVariables } from '../utilities.js';
+import { getConfigValue, log, chunkEntryContent, replaceTemplateVariables, configColor } from '../utilities.js';
 import { pendingEditData } from './_state.js';
 import { ENTRY_STATUS, EDIT_CHANGE_TYPE } from '../constants.js';
 import { buildEditMessageForState } from './edit.js';
@@ -124,21 +124,26 @@ async function handleRestoreConfirm(connection, interaction, editId) {
   const state = pendingEditData.get(interaction.user.id);
   if (!state) return;
 
-  const editCfg = state.editCfg ?? {};
+  // Fetched here rather than read off state.editCfg, so a missing key logs a "Config key not
+  // found" error instead of falling back to hard-coded English.
+  const editCfg = await getConfigValue(connection, [
+    'txtEditRestoreConfirmTitle', 'txtEditRestoreConfirmMulti', 'btnEditRestoreConfirm', 'btnCancel', 'cfgWarningColor',
+  ], interaction.guild.id);
 
   const embed = new EmbedBuilder()
-    .setTitle(editCfg.txtEditRestoreConfirmTitle ?? 'Confirm Restore')
-    .setDescription(editCfg.txtEditRestoreConfirmMulti ?? 'Restore this version? This will replace your entire current entry, including content not shown on this page, and will alter the story\'s turn count.')
-    .setColor(0xff6b6b);
+    .setTitle(editCfg.txtEditRestoreConfirmTitle)
+    .setDescription(editCfg.txtEditRestoreConfirmMulti);
+  const warningColor = configColor(editCfg, 'cfgWarningColor', 'handleRestoreConfirm');
+  if (warningColor !== null) embed.setColor(warningColor);
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`story_edit_restore_confirm_${editId}`)
-      .setLabel(editCfg.btnEditRestoreConfirm ?? 'Confirm Restore')
+      .setLabel(editCfg.btnEditRestoreConfirm)
       .setStyle(ButtonStyle.Danger),
     new ButtonBuilder()
       .setCustomId('story_edit_restore_cancel')
-      .setLabel(editCfg.btnEditRestoreCancel ?? 'Cancel')
+      .setLabel(editCfg.btnCancel)
       .setStyle(ButtonStyle.Secondary)
   );
 

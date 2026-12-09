@@ -220,7 +220,7 @@ async function handleManage(connection, interaction, alreadyDeferred = false) {
       'txtMustBeNo', 'txtTimeoutReminderValidation',
       'txtAddValidationTitleEmpty',
       'btnManageTurns', 'btnManageEntries',
-      'txtTagPendingTitle', 'txtTagNoPending', 'btnTagApprove', 'btnTagReject', 'txtTagVoteCount',
+      'txtTagPendingTitle', 'txtTagNoPending', 'btnApprove', 'btnReject', 'txtTagVoteCount',
       'txtManageTurnsPanelTitle', 'txtManageTurnsNoTurn', 'txtManageTurnsActiveTurn',
       'btnTurnSkip', 'btnTurnExtend', 'btnTurnNext', 'btnTurnReassign',
       'btnTurnDeleteEntry', 'btnTurnRestoreEntry', 'txtTurnSkipConfirm',
