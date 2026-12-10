@@ -17,9 +17,11 @@
 
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { formattedDate } from './utilities.js';
 
-export const PROMPT_FILES_DIR = './db/prompt_files';
+// Resolved from this file, not the working directory, so it works whatever folder node runs from.
+export const PROMPT_FILES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'db', 'prompt_files');
 export const PROMPT_KINDS = ['short', 'long', 'dialog'];
 const PROMPT_TEXT_MAX = 255;
 
