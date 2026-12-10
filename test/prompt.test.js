@@ -188,7 +188,7 @@ describe('prompt sync', () => {
     }
     for (const r of rows.filter(r => r.source === 'fff')) {
       assert.ok(r.author, `FFF #${r.source_number} has no author`);
-      assert.match(r.source_url, /^https:\/\/flashfictionfridayofficial\.tumblr\.com\//);
+      assert.match(r.source_url, /^https:\/\/[a-z0-9-]+\.tumblr\.com\//);
     }
   });
 

@@ -38,7 +38,9 @@ the thing you will search for later is the old name.
   against FFF's own previousprompts page (titles for #1 to #123):
   - 58 prompts that page lists but the fetch never found are added, credited The FFF Collective,
     linked to the previousprompts page (most lived on FFF's old, defunct blog): #1 to #29, the gaps
-    between #36 and #98, 50(1) to 50(4) and 100.1 to 100.4. 390 FFF prompts in all, #152 still missing.
+    between #36 and #98, 50(1) to 50(4) and 100.1 to 100.4. #152 Fairytale Ending (by @pale-horse-writing) added from
+    LeeAnn's find: it was posted from a mod's own blog (stories-by-rie) while FFF's blog was down,
+    so the prompt test now accepts any tumblr.com link. 391 FFF prompts in all.
   - Four "Masterlist" titles (the fetch read the round-up post, not the prompt) get their real
     titles and prompt links from LeeAnn: #79 On My Way Home, #81 Turn Back Time, #84 Secret
     Paradise, #143 As Good As There. #35 was FFF's call for participation, now Locked In.
