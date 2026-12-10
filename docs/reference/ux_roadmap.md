@@ -294,7 +294,7 @@ turnSlowReminder job (slow mode only)
 
 fffPromptFetch job (weekly, global)
   → queues next week's run first
-  → reads Flash Fiction Friday's newest 20 Tumblr posts (tumblrApiKey in config.json)
+  → reads Flash Fiction Friday's newest Tumblr posts, paging back to the last known prompt (5 pages max) (tumblrApiKey in config.json)
   → adds each new prompt number to prompt_library, hidden
   → posts each to Hub #logs as /prompt would show it, with Approve / Reject
       Hub owner only (anyone else: txtPromptApproveNotAllowed)

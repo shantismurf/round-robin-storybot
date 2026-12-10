@@ -4,7 +4,7 @@ import fs from 'fs';
 
 import {
   choosePrompt, historyLimit, pickPrompt, clearPromptHistory, recentPromptIds,
-  buildPromptDescription, titleCaseKind, parseTryAgainId, buildTryAgainRow, PROMPT_HISTORY_MAX,
+  buildPromptDescription, titleCaseKind, titleCasePrompt, parseTryAgainId, buildTryAgainRow, PROMPT_HISTORY_MAX,
 } from '../story/_prompt.js';
 import { buildPromptRows, diffPromptRows, kindFromWordCount, readPromptFiles } from '../sync-prompts.js';
 import { makeFakeConnection } from './_fakeConnection.js';
@@ -87,6 +87,8 @@ describe('the prompt embed', () => {
   });
 
   test('our prompts show their type, title-cased from the kind column', () => {
+    const long = buildPromptDescription(cfg, { source: 'storybot', kind: 'long', prompt_text: 'a key that fits no door' });
+    assert.equal(long, '## A Key That Fits No Door\n-# Prompt Type: Long');
     const text = buildPromptDescription(cfg, { source: 'storybot', kind: 'dialog', prompt_text: '“Talk to me.”' });
     assert.equal(text, '## “Talk to me.”\n-# Prompt Type: Dialog');
     assert.equal(titleCaseKind('short'), 'Short');
@@ -103,6 +105,21 @@ describe('the prompt embed', () => {
   });
 });
 
+describe('titleCasePrompt', () => {
+  test('little words stay lowercase except first and last', () => {
+    assert.equal(titleCasePrompt('children of the night'), 'Children of the Night');
+    assert.equal(titleCasePrompt('what are we fighting for'), 'What Are We Fighting For');
+    assert.equal(titleCasePrompt('the last train home'), 'The Last Train Home');
+  });
+  test('shouting, apostrophes, hyphens and leading quotes', () => {
+    assert.equal(titleCasePrompt('BY CANDLELIGHT'), 'By Candlelight');
+    assert.equal(titleCasePrompt("someone else's diary"), "Someone Else's Diary");
+    assert.equal(titleCasePrompt('second-hand soul'), 'Second-Hand Soul');
+    assert.equal(titleCasePrompt("How Do You Use 'it'?"), "How Do You Use 'It'?");
+    assert.equal(titleCasePrompt('I beg you'), 'I Beg You');
+  });
+});
+
 describe('prompt sync', () => {
   test('FFF kind comes from the word count, ours from the section', () => {
     const { rows, problems } = buildPromptRows(
@@ -111,10 +128,20 @@ describe('prompt sync', () => {
     );
     assert.deepEqual(problems, []);
     assert.deepEqual(rows.map(r => [r.source, r.kind, r.source_number, r.is_hidden]), [
-      ['fff', 'short', 1, 0], ['fff', 'long', 2, 1],
-      ['storybot', 'short', 1, 0], ['storybot', 'long', 1001, 0], ['storybot', 'dialog', 2001, 0],
+      ['fff', 'short', '1', 0], ['fff', 'long', '2', 1],
+      ['storybot', 'short', '1', 0], ['storybot', 'long', '1001', 0], ['storybot', 'dialog', '2001', 0],
     ]);
     assert.equal(kindFromWordCount('  two  words '), 'long');
+  });
+
+  test('FFF specials keep their number exactly as written, as text', () => {
+    const { rows, problems } = buildPromptRows(
+      [{ number: '50(1)', prompt_text: 'Smoke and Mirrors', author: 'x', url: 'u' }, { number: '100.3', prompt_text: 'Stay With Me', author: 'x', url: 'u' },
+        { number: '7a', prompt_text: 'Bad', author: 'x', url: 'u' }, { number: 0, prompt_text: 'Zero', author: 'x', url: 'u' }],
+      {}
+    );
+    assert.deepEqual(rows.map(r => r.source_number), ['50(1)', '100.3']);
+    assert.equal(problems.length, 2);
   });
 
   test('bad entries are skipped and reported, not inserted', () => {

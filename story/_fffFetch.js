@@ -1,8 +1,9 @@
 /**
  * story/_fffFetch.js — the weekly Flash Fiction Friday fetch and its Hub approval buttons.
  *
- * Once a week job-runner.js calls runFffPromptFetch. It reads FFF's newest 20 posts from the
- * Tumblr API, finds the prompt posts with the same rules as LeeAnn's fetch-fff-clean.mjs (ported
+ * Once a week job-runner.js calls runFffPromptFetch. It pages back through FFF's newest posts on
+ * the Tumblr API (20 a page) until it reaches a prompt already in prompt_library, at most
+ * FFF_MAX_PAGES pages, finds the prompt posts with the same rules as LeeAnn's fetch-fff-clean.mjs (ported
  * here, not rewritten, so the bot reads posts exactly the way fff.json was built), and adds any
  * prompt number not already in prompt_library as a HIDDEN row. Each new prompt is then posted to
  * Hub #logs, shown the way /prompt would show it, with Approve and Reject buttons. Only the Hub
@@ -24,6 +25,11 @@ export const FFF_DEFAULT_AUTHOR = 'The FFF Collective';
 export const FFF_FETCH_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 // The first fetch after a fresh install runs soon, so a deploy shows within minutes whether it works.
 const FFF_FIRST_RUN_DELAY_MS = 10 * 60 * 1000;
+// FFF reblogs many writers' entries a week, and reblogs are skipped, so one page of 20 often holds
+// no prompt post at all. Paging stops at the first prompt already in the table. Five pages is
+// five API calls a week at most.
+export const FFF_MAX_PAGES = 5;
+const FFF_PAGE_SIZE = 20;
 
 // ---------------------------------------------------------------------------
 // Parsing, ported from fetch-fff-clean.mjs
@@ -38,6 +44,23 @@ const IGNORE_TAGS = new Set([
   'steal the banner', 'creative writing', 'fiction', 'short story', 'drabble', 'event',
 ].map(norm));
 const PROMPT_HEADER = /new prompt!|week's prompt!|week’s prompt!|FFF is/i;
+
+/**
+ * An FFF prompt number as text, kept exactly as FFF wrote it ("384", "50(1)", "100.3"). The table
+ * stores it as text so the specials keep their own label.
+ */
+const FFF_NUMBER = String.raw`\d+(?:\.\d+|\(\d+\))?`;
+
+/** The whole-number part of an FFF number ("50(1)" -> 50, "100.3" -> 100), for ordering and paging. */
+export function fffNumberValue(number) {
+  return parseInt(String(number ?? ''), 10) || 0;
+}
+
+/** Orders FFF numbers: 50, 50(1), 50(2), 51 and 100.1 ... 100.5, 101. */
+export function compareFffNumbers(a, b) {
+  const sub = n => Number((String(n).match(/[.(](\d+)/) || [])[1] || 0);
+  return fffNumberValue(a) - fffNumberValue(b) || sub(a) - sub(b);
+}
 
 /** Capitalizes the first letter after a space only, so "you're" stays "You're", not "You'Re". */
 export const titleCase = s => s.replace(/(^|\s)(\w)/g, (m, sp, c) => sp + c.toUpperCase());
@@ -74,19 +97,19 @@ export function parsePromptPost(post) {
 
   let number = null;
   let title = null;
-  const bracketMatch = combined.match(/\[\s*(?:ID:\s*)?#(?:FFF)?\s*(\d+)\s*[:\-]?\s*([^\]]+)\]/i);
+  const bracketMatch = combined.match(new RegExp(`\\[\\s*(?:ID:\\s*)?#(?:FFF)?\\s*(${FFF_NUMBER})\\s*[:\\-]?\\s*([^\\]]+)\\]`, 'i'));
   if (bracketMatch) {
-    number = Number(bracketMatch[1]);
+    number = bracketMatch[1];
     title = bracketMatch[2].trim();
   } else {
-    const bannerMatch = combined.match(/#?FFF\s*(\d+)\s*[:\-]?\s+([^,\n.!?]{2,60}?)(?=[,\n.!?]|$)/i);
+    const bannerMatch = combined.match(new RegExp(`#?FFF\\s*(${FFF_NUMBER})\\s*[:\\-]?\\s+([^,\\n.!?]{2,60}?)(?=[,\\n.!?]|$)`, 'i'));
     if (bannerMatch) {
-      number = Number(bannerMatch[1]);
+      number = bannerMatch[1];
       title = titleCase(bannerMatch[2].trim());
     }
   }
   if (fffTagIndex !== -1) {
-    if (!number) number = Number(tags[fffTagIndex].replace(/\D/g, ''));
+    if (!number) number = tags[fffTagIndex].replace(/\D/g, '');
     if (!title) {
       const promptTag = tags.slice(fffTagIndex + 1).find(t => !IGNORE_TAGS.has(norm(t)) && !/^#?fff/i.test(t));
       if (promptTag) title = titleCase(promptTag);
@@ -188,12 +211,32 @@ export async function queueNextFffPromptFetch(connection) {
   await insertFffJob(connection, FFF_FETCH_INTERVAL_MS);
 }
 
-async function fetchRecentPosts(apiKey) {
-  const url = `https://api.tumblr.com/v2/blog/${FFF_BLOG}/posts?api_key=${encodeURIComponent(apiKey)}&npf=true&reblog_info=true&limit=20`;
+async function fetchPostPage(apiKey, offset) {
+  const url = `https://api.tumblr.com/v2/blog/${FFF_BLOG}/posts?api_key=${encodeURIComponent(apiKey)}&npf=true&reblog_info=true&limit=${FFF_PAGE_SIZE}&offset=${offset}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Tumblr API returned ${res.status} ${res.statusText}`);
   const data = await res.json();
   return data.response?.posts ?? [];
+}
+
+/**
+ * Reads pages of posts, newest first, until a page holds a prompt numbered at or below
+ * newestKnown (the highest FFF number already in the table), the blog runs out, or maxPages is
+ * reached. fetchPage(offset) is passed in so this is unit-tested without the network.
+ * Returns { posts, pages, reachedKnown }.
+ */
+export async function readPostsUntilKnown(fetchPage, newestKnown, maxPages = FFF_MAX_PAGES) {
+  const posts = [];
+  let pages = 0;
+  while (pages < maxPages) {
+    const page = await fetchPage(pages * FFF_PAGE_SIZE);
+    pages++;
+    posts.push(...page);
+    const { prompts } = extractPrompts(page);
+    if (prompts.some(p => fffNumberValue(p.number) <= newestKnown)) return { posts, pages, reachedKnown: true };
+    if (page.length < FFF_PAGE_SIZE) break;
+  }
+  return { posts, pages, reachedKnown: false };
 }
 
 /**
@@ -209,10 +252,10 @@ export async function insertNewFffPrompts(connection, prompts) {
     `SELECT source_number FROM prompt_library WHERE source = 'fff' AND source_number IN (${placeholders})`,
     numbers
   );
-  const have = new Set(existing.map(r => Number(r.source_number)));
+  const have = new Set(existing.map(r => String(r.source_number)));
   const added = [];
-  for (const p of prompts.sort((a, b) => a.number - b.number)) {
-    if (have.has(p.number)) continue;
+  for (const p of prompts.sort((a, b) => compareFffNumbers(a.number, b.number))) {
+    if (have.has(String(p.number))) continue;
     const text = (p.prompt_text ?? '').slice(0, 255);
     const kind = kindFromWordCount(text);
     const [result] = await connection.execute(
@@ -258,16 +301,18 @@ export async function runFffPromptFetch(connection, client) {
     log('fffPromptFetch skipped: no tumblrApiKey in config.json', { show: true, hub: true });
     return;
   }
-  let posts;
+  let posts, pages;
   try {
-    posts = await fetchRecentPosts(apiKey);
+    const [maxRows] = await connection.execute(`SELECT MAX(CAST(source_number AS UNSIGNED)) AS newest FROM prompt_library WHERE source = 'fff'`);
+    const newestKnown = Number(maxRows[0]?.newest ?? 0);
+    ({ posts, pages } = await readPostsUntilKnown(offset => fetchPostPage(apiKey, offset), newestKnown));
   } catch (err) {
     log(`fffPromptFetch failed: Tumblr call failed: ${err?.message ?? err}`, { show: true });
     return;
   }
   const { prompts, promptPosts } = extractPrompts(posts);
   if (posts.length > 0 && promptPosts === 0) {
-    log(`fffPromptFetch found ${posts.length} posts but no prompts in them. FFF may have changed its post format. Newest post: ${posts[0]?.post_url}`, { show: true, hub: true });
+    log(`fffPromptFetch found ${posts.length} posts (${pages} pages) but no prompts in them. FFF may have changed its post format. Newest post: ${posts[0]?.post_url}`, { show: true, hub: true });
   }
   let added = [];
   try {
@@ -276,7 +321,7 @@ export async function runFffPromptFetch(connection, client) {
     log(`fffPromptFetch failed: could not add prompts: ${err?.stack ?? err}`, { show: true });
     return;
   }
-  log(`fffPromptFetch ran: ${posts.length} posts read, ${prompts.length} prompts found, ${added.length} new`, { show: false });
+  log(`fffPromptFetch ran: ${posts.length} posts read over ${pages} page(s), ${prompts.length} prompts found, ${added.length} new`, { show: false });
   for (const row of added) {
     // The approval post is the Hub log, so the container line is not copied there.
     log(`fffPromptFetch added FFF #${row.source_number} hidden, awaiting approval: ${row.prompt_text || '(no title)'} by ${row.author} ${row.source_url}`, { show: true });
