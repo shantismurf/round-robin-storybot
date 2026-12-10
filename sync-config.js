@@ -11,6 +11,11 @@
 import fs from 'fs';
 import { formattedDate } from './utilities.js';
 import path from 'path';
+import { fileURLToPath } from 'url';
+
+// Resolved from this file, not the working directory, so helper scripts run from any folder
+// (node helper/cleanup.js from inside helper/, for example) still find the config files.
+const CONFIG_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'db', 'config_files');
 
 export function parseConfigEntries(sql) {
   const entries = [];
@@ -29,7 +34,7 @@ export function parseConfigEntries(sql) {
   return entries;
 }
 // Every row declared across db/config_files/*.sql, keyed by file. Shared with helper/cleanup.js.
-export function readConfigFileEntries(configDir = './db/config_files') {
+export function readConfigFileEntries(configDir = CONFIG_DIR) {
   const files = fs.readdirSync(configDir).filter(f => f.endsWith('.sql'));
   const fileEntriesByFile = new Map();
   for (const file of files) {
@@ -59,7 +64,7 @@ export function findKeysInConfigFiles(keys, fileEntriesByFile) {
 export async function syncConfig(connection) {
   try {
     // Point to the folder where the config files live
-    const configDir = './db/config_files';
+    const configDir = CONFIG_DIR;
     const fileEntriesByFile = readConfigFileEntries(configDir);
     const files = [...fileEntriesByFile.keys()];
     let allFileEntries = [];

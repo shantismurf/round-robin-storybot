@@ -26,7 +26,10 @@ the thing you will search for later is the old name.
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+- `node helper/cleanup.js` failed unless it was run from the project root: `sync-config.js` looked
+  for `./db/config_files` relative to the working directory. The config and prompt file folders
+  are now resolved from the scripts' own location (`sync-config.js`, `sync-prompts.js`).
 
 ---
 
