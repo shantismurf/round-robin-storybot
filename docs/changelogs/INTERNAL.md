@@ -31,6 +31,19 @@ the thing you will search for later is the old name.
   for `./db/config_files` relative to the working directory. The config and prompt file folders
   are now resolved from the scripts' own location (`sync-config.js`, `sync-prompts.js`).
 
+### Changed
+- **`helper/cleanup.js` builds its own delete list.** It used to delete a hand-kept ORPHAN_KEYS
+  list that had to be updated after every key removal. It now deletes exactly what the config
+  sync reports as "in DB not found in the config files", through a shared `findConfigOrphans()`
+  in `sync-config.js` (the sync's `SETUP_ONLY_KEYS` list is exported too). Setup and runtime keys
+  and each server's own cfg settings are never touched. A plain run is now a dry run that lists
+  what it would delete; `--apply` deletes. It refuses to run if no config file entries are found.
+
+### Removed
+- `ORPHAN_KEYS` in `helper/cleanup.js` and `findKeysInConfigFiles()` in `sync-config.js`: the
+  hand-kept list is replaced by the sync's own orphan check, and the safety check guarded that
+  list only.
+
 ---
 
 ## 3.14.0 — 2026-12-09
@@ -76,7 +89,7 @@ Provenance: written alongside the work. Plan: `docs/plans/completed/PLAN-prompt.
 - `btnEditRestoreCancel`: duplicated the generic `btnCancel`.
 - The hard-coded English fallbacks (`?? 'Confirm Restore'` and three more) in
   `story/_editHistory.js`'s restore confirm. All four keys exist, and a missing one now logs.
-- All five retired keys are on `helper/cleanup.js`'s ORPHAN_KEYS list.
+- All five retired keys were on `helper/cleanup.js`'s ORPHAN_KEYS list (since replaced, see Unreleased).
 
 ---
 

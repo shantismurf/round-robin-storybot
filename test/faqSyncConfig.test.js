@@ -28,12 +28,10 @@ describe('cfgFaqPostIds is treated as runtime state, not authored config', () =>
       `over the real thread ids on the next deploy, which is what caused duplicate FAQ posts.`);
   });
 
-  test('sync-config.js lists it in setupOnlyKeys', () => {
-    const src = readFileSync(new URL('sync-config.js', ROOT), 'utf8');
-    const block = src.slice(src.indexOf('const setupOnlyKeys'), src.indexOf('const placeholders'));
-    assert.ok(block.length > 0, 'could not locate the setupOnlyKeys declaration');
-    assert.match(block, /'cfgFaqPostIds'/,
-      'cfgFaqPostIds must stay in setupOnlyKeys so the config sync cannot overwrite the thread ids');
+  test('sync-config.js lists it in SETUP_ONLY_KEYS', async () => {
+    const { SETUP_ONLY_KEYS } = await import('../sync-config.js');
+    assert.ok(SETUP_ONLY_KEYS.includes('cfgFaqPostIds'),
+      'cfgFaqPostIds must stay in SETUP_ONLY_KEYS so the config sync cannot overwrite the thread ids, and cleanup cannot delete them');
   });
 });
 

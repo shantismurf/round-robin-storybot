@@ -49,16 +49,45 @@ export function isServerSavedSetting(row) {
   return String(row.guild_id) !== '1' && row.config_key.startsWith('cfg');
 }
 
-// Which of these keys are still declared in a config file, as key -> file. helper/cleanup.js
-// uses this so a live key that lands on its delete list by mistake is skipped, not deleted.
-export function findKeysInConfigFiles(keys, fileEntriesByFile) {
-  const found = new Map();
-  for (const [file, entries] of fileEntriesByFile) {
-    for (const entry of entries) {
-      if (keys.includes(entry.config_key) && !found.has(entry.config_key)) found.set(entry.config_key, file);
-    }
-  }
-  return found;
+// Keys written by /storyadmin setup or at runtime — vary per server, never touched by sync and
+// never deleted by helper/cleanup.js.
+//
+// This list only ever protects a key's guild_id=1 row (the one literally declared in a
+// config_files/*.sql file) from being resynced — it can't protect a specific guild's own
+// saved row, because that row never appears in any file at all, so the comparison loop below
+// never sees it regardless of this list. cfgWeeklyRoundup*/cfgChangelogEnabled being in this
+// list and still having a working guild_id=1 default only works because that default row was
+// synced once, before they were added here — added 2026-09-24: cfgRatingsFilter and
+// cfgGroundRules were mistakenly added to this list in the same commit that first declared
+// their guild_id=1 default rows in config_storyadmin.sql, which meant those defaults were
+// never actually inserted — every getConfigValue() call for a guild with no row of its own
+// logged "Config key not found" and fell back to the literal key name. Removed; their
+// guild_id=1 defaults need the normal sync path like everything else's.
+export const SETUP_ONLY_KEYS = [
+  'cfgStoryFeedChannelId', 'cfgMediaChannelId', 'cfgAdminRoleName',
+  'cfgRestrictedFeedChannelId', 'cfgRestrictedMediaChannelId',
+  'cfgWeeklyRoundupEnabled', 'cfgWeeklyRoundupChannelId', 'cfgWeeklyRoundupDay', 'cfgWeeklyRoundupHour',
+  'cfgGuildRegisteredAt', 'cfgChangelogEnabled', 'cfgHubAnnouncementsChannelId',
+  'cfgPrivacyPolicyMessageId',
+  // Added 2026-09-25. Not a setup key -- runtime state that syncFaqPosts writes after
+  // creating the Hub FAQ threads. It was declared in config_system.sql with eight literal
+  // thread ids, so every deploy resynced the real ids away and the next FAQ sync tried to
+  // delete threads that no longer existed, silently leaving the previous posts up and adding
+  // a duplicate set. The trap described above does not apply: the literal row has been
+  // removed from config_system.sql entirely, and a guild with no row is exactly the state
+  // that makes syncFaqPosts correctly attempt no deletions.
+  'cfgFaqPostIds',
+];
+
+/**
+ * Rows in the config table that no config file declares, skipping each server's own saved cfg
+ * settings. dbRows must already leave out SETUP_ONLY_KEYS. This is the list the sync prints as
+ * "in DB not found in the config files", and the list helper/cleanup.js deletes, so the two
+ * can never disagree.
+ */
+export function findConfigOrphans(dbRows, fileEntries) {
+  const fileKeys = new Set(fileEntries.map(e => `${e.guild_id}:${e.config_key}`));
+  return dbRows.filter(r => !fileKeys.has(`${r.guild_id}:${r.config_key}`) && !isServerSavedSetting(r));
 }
 
 export async function syncConfig(connection) {
@@ -77,34 +106,7 @@ export async function syncConfig(connection) {
     }
     console.log(`${formattedDate()}: Parsed ${fileEntries.length} total entries from ${files.length} context files`);
 
-    // Keys written by /storyadmin setup — vary per server, never touched by sync.
-    //
-    // This list only ever protects a key's guild_id=1 row (the one literally declared in a
-    // config_files/*.sql file) from being resynced — it can't protect a specific guild's own
-    // saved row, because that row never appears in any file at all, so the comparison loop below
-    // never sees it regardless of this list. cfgWeeklyRoundup*/cfgChangelogEnabled being in this
-    // list and still having a working guild_id=1 default only works because that default row was
-    // synced once, before they were added here — added 2026-09-24: cfgRatingsFilter and
-    // cfgGroundRules were mistakenly added to this list in the same commit that first declared
-    // their guild_id=1 default rows in config_storyadmin.sql, which meant those defaults were
-    // never actually inserted — every getConfigValue() call for a guild with no row of its own
-    // logged "Config key not found" and fell back to the literal key name. Removed; their
-    // guild_id=1 defaults need the normal sync path like everything else's.
-    const setupOnlyKeys = [
-      'cfgStoryFeedChannelId', 'cfgMediaChannelId', 'cfgAdminRoleName',
-      'cfgRestrictedFeedChannelId', 'cfgRestrictedMediaChannelId',
-      'cfgWeeklyRoundupEnabled', 'cfgWeeklyRoundupChannelId', 'cfgWeeklyRoundupDay', 'cfgWeeklyRoundupHour',
-      'cfgGuildRegisteredAt', 'cfgChangelogEnabled', 'cfgHubAnnouncementsChannelId',
-      'cfgPrivacyPolicyMessageId',
-      // Added 2026-09-25. Not a setup key -- runtime state that syncFaqPosts writes after
-      // creating the Hub FAQ threads. It was declared in config_system.sql with eight literal
-      // thread ids, so every deploy resynced the real ids away and the next FAQ sync tried to
-      // delete threads that no longer existed, silently leaving the previous posts up and adding
-      // a duplicate set. The trap described above does not apply: the literal row has been
-      // removed from config_system.sql entirely, and a guild with no row is exactly the state
-      // that makes syncFaqPosts correctly attempt no deletions.
-      'cfgFaqPostIds',
-    ];
+    const setupOnlyKeys = SETUP_ONLY_KEYS;
     const placeholders = setupOnlyKeys.map(() => '?').join(',');
     const [dbRows] = await connection.execute(
       `SELECT config_key, config_value, guild_id FROM config WHERE config_key NOT IN (${placeholders})`,
@@ -172,8 +174,7 @@ export async function syncConfig(connection) {
     }
 
     // Report anything in the DB not in the file
-    const fileKeys = new Set(fileEntries.map(e => `${e.guild_id}:${e.config_key}`));
-    const extras = dbRows.filter(r => !fileKeys.has(`${r.guild_id}:${r.config_key}`) && !isServerSavedSetting(r));
+    const extras = findConfigOrphans(dbRows, fileEntries);
     if (extras.length > 0) {
       console.log(`\nNote: ${extras.length} key(s) in DB not found in the config files (will not be touched):`);
       extras.forEach(r => console.log(`  '${r.config_key}',`));

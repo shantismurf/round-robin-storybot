@@ -1,129 +1,60 @@
 /**
  * cleanup.js
- * Deletes config keys from the DB that no longer exist in any config_files SQL file.
- * Safe to run multiple times — only deletes keys explicitly listed below.
- * A listed key that is still declared in a config file is skipped and named, not deleted.
+ * Deletes config rows that no config_files SQL file declares any more: exactly the list the
+ * config sync prints on every deploy as "key(s) in DB not found in the config files". Both use
+ * findConfigOrphans() in sync-config.js, so there is no hand-kept list to update.
  *
- * Usage: from project root, run: node helper/cleanup.js
+ * Never touched: SETUP_ONLY_KEYS (setup and runtime state such as cfgFaqPostIds) and any cfg
+ * setting a server saved for itself (any guild but 1).
+ *
+ * Usage (from any folder):
+ *   node helper/cleanup.js           dry run: lists what would be deleted, changes nothing
+ *   node helper/cleanup.js --apply   deletes those rows
  */
 
 import { DB, loadConfig, formattedDate } from '../utilities.js';
-import { readConfigFileEntries, findKeysInConfigFiles } from '../sync-config.js';
-
-const ORPHAN_KEYS = [
-'lblHideTurnThreads',
-'txtHideThreadsOffDesc',
-'txtHideThreadsOnDesc',
-'lblHideToggle',
-'btnAddHideToggle',
-'txtHideTurnThreadsValidation',
-'txtHideTurnThreadsPlaceholder',
-'lblHelp3HideThreads',
-'txtHelp3HideThreads',
-'lblManageJoinStatus',
-'txtDMTurnStart',
-'txtMentionTurnStart',
-'btnSetTurnLength',
-'btnSetTimeout',
-'btnSetPenName',
-'btnSetDelayHours',
-'btnSetDelayWriters',
-'btnSetMaxWriters',
-'txtDMTurnReminder',
-'txtMentionTurnReminder',
-'cfgWeeklyRoundupThumbnail',
-'btnSetMetadata',
-'btnSetupFeed',
-'btnSetupMedia',
-'btnSetupRestrictedFeed',
-'btnSetupRestrictedMedia',
-'btnSetupRoundupChannel',
-'btnSetupRoundupDay',
-'btnSetupRoundupHour',
-'txtMyListJoined',
-'txtMyListMyStats',
-'txtMyListNoTurns',
-'txtMyListStoryTotal',
-'lblRating',
-'lblWarnings',
-'lblMainPairing',
-'lblOtherRelationships',
-'lblCharacters',
-'lblDynamic',
-// Added 2026-11-27, checked against the code: nothing reads these.
-'btnManageUserClose',
-'txtSetupModalSaveWarning',
-'txtManageEntriesSelectWriter',
-'txtManageEntriesFilterModal',
-'lblManageEntriesFilterField',
-'txtManageEntriesFilterPlaceholder',
-'txtManageEntriesNoWriters',
-'txtManageEntriesNoMatch',
-'txtManageEntriesPreviewTitle',
-'txtManageEntriesPreviewFooter',
-'txtEditRestoreConfirmSingle',
-'txtManageUserPanelDesc',
-'txtManageEntriesMoreWriters',
-'txtManageEntriesWriterPlaceholder',
-'txtManageEntriesContinued',
-'lblStatusClosed',
-'txtManageWarningSelectInstructions',
-'lblHelp2WritingYourTurn',
-'lblHelp2WriteTranslations',
-'txtHelp2WriteTranslations',
-'txtExportUpdatedLabel',
-'txtExportLblStarted',
-'txtManageSaveWarning',
-'lblManageUnsavedChangesTitle',
-'txtManageUnsavedChangesBody',
-'txtPanelTabHelper',
-'lblHelp2SectionBreak',
-'txtHelp2SectionBreak',
-// Added with /prompt: replaced by cfgBrandColor, btnCancel and the generic btnApprove/btnReject.
-'cfgGroundRulesColor',
-'btnEditRestoreCancel',
-'btnTagApprove',
-'btnTagReject',
-'txtTagStatus'
-];
+import { readConfigFileEntries, findConfigOrphans, SETUP_ONLY_KEYS } from '../sync-config.js';
 
 async function main() {
+  const apply = process.argv.includes('--apply');
   const config = loadConfig();
   const db = new DB(config.db);
   const connection = await db.connect();
 
   try {
-    const stillInFiles = findKeysInConfigFiles(ORPHAN_KEYS, readConfigFileEntries());
-    for (const [key, file] of stillInFiles) {
-      console.log(`${formattedDate()}: Skipping ${key}: it is still declared in db/config_files/${file}`);
-    }
-    const keysToDelete = ORPHAN_KEYS.filter(k => !stillInFiles.has(k));
-    if (keysToDelete.length === 0) {
-      console.log(`${formattedDate()}: Every listed key is still in a config file — nothing to delete.`);
+    const fileEntries = [...readConfigFileEntries().values()].flat();
+    if (fileEntries.length === 0) {
+      // A missing or unreadable config folder would make every row look orphaned.
+      console.log(`${formattedDate()}: No config file entries found, so nothing is deleted. Check db/config_files.`);
       return;
     }
-
-    const placeholders = keysToDelete.map(() => '?').join(',');
-    const [existing] = await connection.execute(
-      `SELECT config_key, guild_id FROM config WHERE config_key IN (${placeholders})`,
-      keysToDelete
+    const placeholders = SETUP_ONLY_KEYS.map(() => '?').join(',');
+    const [dbRows] = await connection.execute(
+      `SELECT config_key, guild_id FROM config WHERE config_key NOT IN (${placeholders})`,
+      SETUP_ONLY_KEYS
     );
+    const orphans = findConfigOrphans(dbRows, fileEntries);
 
-    if (existing.length === 0) {
-      console.log(`${formattedDate()}: No orphan keys found in DB — nothing to delete.`);
+    if (orphans.length === 0) {
+      console.log(`${formattedDate()}: No orphan keys in the DB. Nothing to delete.`);
       return;
     }
+    console.log(`${formattedDate()}: ${orphans.length} orphan key(s) ${apply ? 'to delete' : 'found (dry run, nothing deleted)'}:`);
+    for (const row of orphans) console.log(`  - ${row.config_key} (guild ${row.guild_id})`);
 
-    console.log(`${formattedDate()}: Found ${existing.length} orphan key(s) to delete:`);
-    for (const row of existing) {
-      console.log(`  - ${row.config_key} (guild ${row.guild_id})`);
+    if (!apply) {
+      console.log(`${formattedDate()}: Run again with --apply to delete them.`);
+      return;
     }
-
-    const [result] = await connection.execute(
-      `DELETE FROM config WHERE config_key IN (${placeholders})`,
-      keysToDelete
-    );
-    console.log(`${formattedDate()}: Deleted ${result.affectedRows} row(s).`);
+    let deleted = 0;
+    for (const row of orphans) {
+      const [result] = await connection.execute(
+        `DELETE FROM config WHERE config_key = ? AND guild_id = ?`,
+        [row.config_key, row.guild_id]
+      );
+      deleted += result.affectedRows;
+    }
+    console.log(`${formattedDate()}: Deleted ${deleted} row(s).`);
   } finally {
     await db.disconnect();
   }
