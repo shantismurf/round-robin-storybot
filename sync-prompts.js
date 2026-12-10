@@ -40,10 +40,11 @@ export function buildPromptRows(fffEntries, storybotSections) {
   const seen = new Set();
 
   const add = (source, kind, entry, extra = {}) => {
-    const number = Number(entry?.number);
+    // Kept as text, exactly as the file has it: FFF's specials are numbered like 50(1) and 100.3.
+    const number = String(entry?.number ?? '').trim();
     const text = typeof entry?.prompt_text === 'string' ? entry.prompt_text.trim() : '';
     const label = `${source} #${entry?.number ?? '?'}`;
-    if (!Number.isInteger(number) || number < 1) { problems.push(`${label}: no valid number`); return; }
+    if (!/^[1-9]\d*(?:\.\d+|\(\d+\))?$/.test(number)) { problems.push(`${label}: no valid number`); return; }
     if (!text) { problems.push(`${label}: no prompt_text`); return; }
     if (text.length > PROMPT_TEXT_MAX) { problems.push(`${label}: prompt_text over ${PROMPT_TEXT_MAX} characters`); return; }
     const key = `${source}:${number}`;

@@ -108,6 +108,25 @@ export function titleCaseKind(kind) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+// Little words title case keeps lowercase unless they come first or last.
+const TITLE_SMALL_WORDS = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'nor', 'for', 'so', 'yet',
+  'as', 'at', 'by', 'in', 'of', 'off', 'on', 'per', 'to', 'via', 'vs']);
+
+/**
+ * Title case for display: "the last train home" -> "The Last Train Home", "BY CANDLELIGHT" ->
+ * "By Candlelight", "children of the night" -> "Children of the Night". Each part of a hyphenated
+ * word is capitalized, and leading quotes or punctuation are skipped ("'it'?" -> "'It'?").
+ */
+export function titleCasePrompt(text) {
+  const words = String(text ?? '').toLowerCase().split(' ');
+  const capitalize = w => w.replace(/[a-z]/, c => c.toUpperCase());
+  return words.map((word, i) => {
+    const bare = word.replace(/[^a-z']/g, '');
+    if (i > 0 && i < words.length - 1 && TITLE_SMALL_WORDS.has(bare)) return word;
+    return word.split('-').map(capitalize).join('-');
+  }).join(' ');
+}
+
 /** The embed description: the prompt as a heading, then its FFF credit or its type. */
 export function buildPromptDescription(cfg, row) {
   const credit = row.source === 'fff'
@@ -117,7 +136,9 @@ export function buildPromptDescription(cfg, row) {
       url: row.source_url ?? '',
     })
     : replaceTemplateVariables(cfg.txtPromptTypeLine, { type: titleCaseKind(row.kind) });
-  return `## ${row.prompt_text}\n${credit}`;
+  // Dialogue lines read as sentences, so only they keep the text exactly as written.
+  const text = row.kind === 'dialog' ? row.prompt_text : titleCasePrompt(row.prompt_text);
+  return `## ${text}\n${credit}`;
 }
 
 export function buildPromptEmbed(cfg, row) {

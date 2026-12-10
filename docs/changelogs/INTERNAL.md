@@ -34,8 +34,28 @@ the thing you will search for later is the old name.
   week and reblogs are skipped, so the first live run found "20 posts but no prompts", and a busy
   week could push a prompt past post 20 and miss it for good. It now pages back (20 a page) until
   it reaches a prompt number already in `prompt_library`, at most 5 pages (`readPostsUntilKnown`).
+- **FFF prompt list cleanup** (no bump, LeeAnn: it all makes the 3.14.0 data consistent). Checked
+  against FFF's own previousprompts page (titles for #1 to #123):
+  - 58 prompts that page lists but the fetch never found are added, credited The FFF Collective,
+    linked to the previousprompts page (most lived on FFF's old, defunct blog): #1 to #29, the gaps
+    between #36 and #98, 50(1) to 50(4) and 100.1 to 100.4. 390 FFF prompts in all, #152 still missing.
+  - Four "Masterlist" titles (the fetch read the round-up post, not the prompt) get their real
+    titles and prompt links from LeeAnn: #79 On My Way Home, #81 Turn Back Time, #84 Secret
+    Paradise, #143 As Good As There. #35 was FFF's call for participation, now Locked In.
+  - Every prompt before #145 is credited The FFF Collective (LeeAnn's rule: FFF named no
+    contributors before then). #71, #72 and #96 had picked up the first responder's @name from a
+    masterlist.
+  - #254 typo Horzion Line fixed to Horizon Line.
 
 ### Changed
+- **`prompt_library.source_number` is text** (migration 030), so FFF's specials keep their own
+  label: 50(1), 100.3. The old row 100 is relabelled 100.5. The sync takes numbers as text
+  (`1`, `50(1)`, `100.3`), the fetch parser keeps the suffix, a special counts as new even when
+  its whole number is stored, and the "newest we have" check casts to a number
+  (`fffNumberValue`, `compareFffNumbers`).
+- **/prompt title-cases every prompt but dialogue for display** (`titleCasePrompt` in
+  `story/_prompt.js`): little words stay lowercase unless first or last. The files and table keep
+  the text as written. FFF titles came in mixed case and our long phrases are stored lowercase.
 - **`helper/cleanup.js` builds its own delete list.** It used to delete a hand-kept ORPHAN_KEYS
   list that had to be updated after every key removal. It now deletes exactly what the config
   sync reports as "in DB not found in the config files", through a shared `findConfigOrphans()`

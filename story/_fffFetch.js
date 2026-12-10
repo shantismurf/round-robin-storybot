@@ -45,6 +45,23 @@ const IGNORE_TAGS = new Set([
 ].map(norm));
 const PROMPT_HEADER = /new prompt!|week's prompt!|week’s prompt!|FFF is/i;
 
+/**
+ * An FFF prompt number as text, kept exactly as FFF wrote it ("384", "50(1)", "100.3"). The table
+ * stores it as text so the specials keep their own label.
+ */
+const FFF_NUMBER = String.raw`\d+(?:\.\d+|\(\d+\))?`;
+
+/** The whole-number part of an FFF number ("50(1)" -> 50, "100.3" -> 100), for ordering and paging. */
+export function fffNumberValue(number) {
+  return parseInt(String(number ?? ''), 10) || 0;
+}
+
+/** Orders FFF numbers: 50, 50(1), 50(2), 51 and 100.1 ... 100.5, 101. */
+export function compareFffNumbers(a, b) {
+  const sub = n => Number((String(n).match(/[.(](\d+)/) || [])[1] || 0);
+  return fffNumberValue(a) - fffNumberValue(b) || sub(a) - sub(b);
+}
+
 /** Capitalizes the first letter after a space only, so "you're" stays "You're", not "You'Re". */
 export const titleCase = s => s.replace(/(^|\s)(\w)/g, (m, sp, c) => sp + c.toUpperCase());
 
@@ -80,19 +97,19 @@ export function parsePromptPost(post) {
 
   let number = null;
   let title = null;
-  const bracketMatch = combined.match(/\[\s*(?:ID:\s*)?#(?:FFF)?\s*(\d+)\s*[:\-]?\s*([^\]]+)\]/i);
+  const bracketMatch = combined.match(new RegExp(`\\[\\s*(?:ID:\\s*)?#(?:FFF)?\\s*(${FFF_NUMBER})\\s*[:\\-]?\\s*([^\\]]+)\\]`, 'i'));
   if (bracketMatch) {
-    number = Number(bracketMatch[1]);
+    number = bracketMatch[1];
     title = bracketMatch[2].trim();
   } else {
-    const bannerMatch = combined.match(/#?FFF\s*(\d+)\s*[:\-]?\s+([^,\n.!?]{2,60}?)(?=[,\n.!?]|$)/i);
+    const bannerMatch = combined.match(new RegExp(`#?FFF\\s*(${FFF_NUMBER})\\s*[:\\-]?\\s+([^,\\n.!?]{2,60}?)(?=[,\\n.!?]|$)`, 'i'));
     if (bannerMatch) {
-      number = Number(bannerMatch[1]);
+      number = bannerMatch[1];
       title = titleCase(bannerMatch[2].trim());
     }
   }
   if (fffTagIndex !== -1) {
-    if (!number) number = Number(tags[fffTagIndex].replace(/\D/g, ''));
+    if (!number) number = tags[fffTagIndex].replace(/\D/g, '');
     if (!title) {
       const promptTag = tags.slice(fffTagIndex + 1).find(t => !IGNORE_TAGS.has(norm(t)) && !/^#?fff/i.test(t));
       if (promptTag) title = titleCase(promptTag);
@@ -216,7 +233,7 @@ export async function readPostsUntilKnown(fetchPage, newestKnown, maxPages = FFF
     pages++;
     posts.push(...page);
     const { prompts } = extractPrompts(page);
-    if (prompts.some(p => p.number <= newestKnown)) return { posts, pages, reachedKnown: true };
+    if (prompts.some(p => fffNumberValue(p.number) <= newestKnown)) return { posts, pages, reachedKnown: true };
     if (page.length < FFF_PAGE_SIZE) break;
   }
   return { posts, pages, reachedKnown: false };
@@ -235,10 +252,10 @@ export async function insertNewFffPrompts(connection, prompts) {
     `SELECT source_number FROM prompt_library WHERE source = 'fff' AND source_number IN (${placeholders})`,
     numbers
   );
-  const have = new Set(existing.map(r => Number(r.source_number)));
+  const have = new Set(existing.map(r => String(r.source_number)));
   const added = [];
-  for (const p of prompts.sort((a, b) => a.number - b.number)) {
-    if (have.has(p.number)) continue;
+  for (const p of prompts.sort((a, b) => compareFffNumbers(a.number, b.number))) {
+    if (have.has(String(p.number))) continue;
     const text = (p.prompt_text ?? '').slice(0, 255);
     const kind = kindFromWordCount(text);
     const [result] = await connection.execute(
@@ -286,7 +303,7 @@ export async function runFffPromptFetch(connection, client) {
   }
   let posts, pages;
   try {
-    const [maxRows] = await connection.execute(`SELECT MAX(source_number) AS newest FROM prompt_library WHERE source = 'fff'`);
+    const [maxRows] = await connection.execute(`SELECT MAX(CAST(source_number AS UNSIGNED)) AS newest FROM prompt_library WHERE source = 'fff'`);
     const newestKnown = Number(maxRows[0]?.newest ?? 0);
     ({ posts, pages } = await readPostsUntilKnown(offset => fetchPostPage(apiKey, offset), newestKnown));
   } catch (err) {
