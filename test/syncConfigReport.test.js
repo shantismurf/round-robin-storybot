@@ -1,7 +1,7 @@
 // sync-config's orphan report and helper/cleanup.js's safety check.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { isServerSavedSetting, findKeysInConfigFiles, readConfigFileEntries } from '../sync-config.js';
+import { isServerSavedSetting, findConfigOrphans, readConfigFileEntries } from '../sync-config.js';
 
 describe('isServerSavedSetting', () => {
   test('a cfg row a server saved for itself is not reported', () => {
@@ -17,21 +17,22 @@ describe('isServerSavedSetting', () => {
   });
 });
 
-describe('findKeysInConfigFiles', () => {
-  const files = new Map([
-    ['a.sql', [{ config_key: 'txtLive', guild_id: 1 }]],
-    ['b.sql', [{ config_key: 'cfgLive', guild_id: 1 }]],
-  ]);
-  test('names the file of each listed key still declared', () => {
-    const found = findKeysInConfigFiles(['txtLive', 'cfgLive', 'txtGone'], files);
-    assert.deepEqual([...found], [['txtLive', 'a.sql'], ['cfgLive', 'b.sql']]);
+describe('findConfigOrphans (the sync report and helper/cleanup.js share it)', () => {
+  const fileEntries = [{ config_key: 'txtLive', guild_id: 1 }, { config_key: 'cfgLive', guild_id: 1 }];
+  test('lists rows no file declares, matched on guild and key', () => {
+    const orphans = findConfigOrphans([
+      { config_key: 'txtLive', guild_id: 1 },
+      { config_key: 'txtGone', guild_id: 1 },
+      { config_key: 'txtLive', guild_id: '555' },
+    ], fileEntries);
+    assert.deepEqual(orphans.map(r => `${r.guild_id}:${r.config_key}`), ['1:txtGone', '555:txtLive']);
   });
-  test('the real cleanup list has no key still declared in the config files', async () => {
-    const src = (await import('node:fs')).readFileSync(new URL('../helper/cleanup.js', import.meta.url), 'utf8');
-    const block = src.slice(src.indexOf('const ORPHAN_KEYS = ['), src.indexOf('];'));
-    const keys = [...block.matchAll(/^'([^']+)'/gm)].map(m => m[1]);
-    assert.ok(keys.length > 50);
-    const found = findKeysInConfigFiles(keys, readConfigFileEntries(new URL('../db/config_files', import.meta.url).pathname));
-    assert.deepEqual([...found.keys()], []);
+  test("never lists a server's own saved cfg setting", () => {
+    const orphans = findConfigOrphans([{ config_key: 'cfgGroundRules', guild_id: '123' }, { config_key: 'cfgOld', guild_id: 1 }], fileEntries);
+    assert.deepEqual(orphans.map(r => r.config_key), ['cfgOld']);
+  });
+  test('the real config files parse to entries, so cleanup never sees an empty list', () => {
+    const entries = [...readConfigFileEntries().values()].flat();
+    assert.ok(entries.length > 500);
   });
 });
