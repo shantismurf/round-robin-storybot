@@ -106,3 +106,27 @@ describe('approval buttons', () => {
     assert.equal(parseApprovalId('prompt_again_long_1'), null);
   });
 });
+
+describe('readPostsUntilKnown', async () => {
+  const { readPostsUntilKnown } = await import('../story/_fffFetch.js');
+  const reblogs = n => Array.from({ length: n }, () => post({ reblogged_from_name: 'writer', content: [{ text: 'New prompt!' }] }));
+  const promptPost = num => post({ content: [{ text: 'New prompt!' }, { alt_text: `[#FFF ${num} Title]` }] });
+
+  test('pages past a page of reblogs and stops at the first known prompt', async () => {
+    const pages = [reblogs(20), [promptPost(385), ...reblogs(18), promptPost(384)], reblogs(20)];
+    const offsets = [];
+    const result = await readPostsUntilKnown(async offset => { offsets.push(offset); return pages[offset / 20]; }, 384);
+    assert.deepEqual(offsets, [0, 20]);
+    assert.equal(result.reachedKnown, true);
+    assert.equal(result.posts.length, 40);
+  });
+
+  test('stops at the page cap, and when the blog runs out', async () => {
+    let calls = 0;
+    const capped = await readPostsUntilKnown(async () => { calls++; return reblogs(20); }, 384, 3);
+    assert.equal(calls, 3);
+    assert.equal(capped.reachedKnown, false);
+    const short = await readPostsUntilKnown(async () => reblogs(5), 384);
+    assert.equal(short.pages, 1);
+  });
+});

@@ -30,6 +30,10 @@ the thing you will search for later is the old name.
 - `node helper/cleanup.js` failed unless it was run from the project root: `sync-config.js` looked
   for `./db/config_files` relative to the working directory. The config and prompt file folders
   are now resolved from the scripts' own location (`sync-config.js`, `sync-prompts.js`).
+- **The weekly FFF fetch read only the newest 20 posts.** FFF reblogs many writers' entries a
+  week and reblogs are skipped, so the first live run found "20 posts but no prompts", and a busy
+  week could push a prompt past post 20 and miss it for good. It now pages back (20 a page) until
+  it reaches a prompt number already in `prompt_library`, at most 5 pages (`readPostsUntilKnown`).
 
 ### Changed
 - **`helper/cleanup.js` builds its own delete list.** It used to delete a hand-kept ORPHAN_KEYS
