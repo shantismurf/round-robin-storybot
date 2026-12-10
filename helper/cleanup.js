@@ -84,7 +84,12 @@ const ORPHAN_KEYS = [
 'btnEditRestoreCancel',
 'btnTagApprove',
 'btnTagReject',
-'txtTagStatus'
+'txtTagStatus',
+// Added 2026-12-10, from the config sync's orphan report: nothing reads these.
+'txtPassSuccess',
+'lblHelp1FindJoin',
+'lblJoinPrivacySelect',
+'lblJoinNotifSelect'
 ];
 
 async function main() {

@@ -31,6 +31,11 @@ the thing you will search for later is the old name.
   for `./db/config_files` relative to the working directory. The config and prompt file folders
   are now resolved from the scripts' own location (`sync-config.js`, `sync-prompts.js`).
 
+### Removed
+- `txtPassSuccess`, `lblHelp1FindJoin`, `lblJoinPrivacySelect`, `lblJoinNotifSelect` added to
+  `helper/cleanup.js`'s ORPHAN_KEYS: the config sync reported them in the DB but in no config
+  file, and no code reads them.
+
 ---
 
 ## 3.14.0 — 2026-12-09
