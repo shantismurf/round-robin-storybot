@@ -206,7 +206,7 @@ Unique constraint on `(job_type, guild_id, window_key)` — duplicate insert fai
 | `chunkEntryContent(content, maxChunkSize)` | Splits long entries at paragraph boundaries (defaults to `EDIT_PAGE_LIMIT`) |
 | `EDIT_PAGE_LIMIT` | `3800` — the edit modal's per-page budget. Exported so the UI strings that quote the number (`txtEditEmbedFooter`, `txtEditModalPageHint`) cannot drift from the value used to split |
 | `restoreChunkEdges(originalText, editedText)` | Re-attaches an edit page's original leading/trailing whitespace after the modal trims it, so seam paragraph breaks survive a save |
-| `replaceTemplateVariables(template, keyValueMap)` | `[key]` substitution in config string templates |
+| `replaceTemplateVariables(template, keyValueMap)` | `[key]` substitution in config string templates. `{?...?}` optional blocks drop when a `[token]` inside is unfilled; inside a block, `[[text]]` is a literal (e.g. link text) that prints as `[text]` when kept. Outside a block `[[...]]` is left as written |
 | `sendUserMessage(conn, interaction, writerId, cfgKey)` | DM writer; falls back to channel mention |
 | `sanitize(input, maxLength)` | Escapes HTML entities and Discord markdown for embed fields |
 | `sanitizeModalInput(input, maxLength, multiline)` | Normalizes whitespace from modal text inputs |

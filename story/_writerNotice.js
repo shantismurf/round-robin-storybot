@@ -60,16 +60,14 @@ export async function notifyTurnClosed(connection, guild, client, storyId, disco
     }
     const writer = rows[0];
     const guildId = guild.id;
-    const cfg = await getConfigValue(connection, ['txtTurnClosed', 'txtTurnClosedUnsavedContent'], guildId);
-    // Two keys rather than one {?...?} block: the optional-block check treats any [..] left in
-    // the text as a missing token, and the markdown link's [Click here] would always trip it.
-    let text = replaceTemplateVariables(cfg.txtTurnClosed, { story_title: writer.title });
+    // The thread sentence is an optional block: it shows only when the thread was kept for a
+    // draft, which is when turn_thread_link and delete_time are passed.
+    const tokens = { story_title: writer.title };
     if (threadDeleteAt && threadId) {
-      text += ' ' + replaceTemplateVariables(cfg.txtTurnClosedUnsavedContent, {
-        turn_thread_link: `https://discord.com/channels/${guildId}/${threadId}`,
-        delete_time: discordTimestamp(new Date(threadDeleteAt).getTime(), 'R'),
-      });
+      tokens.turn_thread_link = `https://discord.com/channels/${guildId}/${threadId}`;
+      tokens.delete_time = discordTimestamp(new Date(threadDeleteAt).getTime(), 'R');
     }
+    const text = replaceTemplateVariables(await getConfigValue(connection, 'txtTurnClosed', guildId), tokens);
     await notifyTurnWriter(connection, guild, client, guildId, { discord_user_id: discordUserId, notification_prefs: writer.notification_prefs, rating: writer.rating }, text);
     log(`Writer told their turn was closed: user ${discordUserId}, story ${writer.title} (${storyId})${threadDeleteAt ? `, thread ${threadId} kept until ${new Date(threadDeleteAt).toISOString()}` : ''}`, { show: true, guildName: guild?.name });
   } catch (err) {

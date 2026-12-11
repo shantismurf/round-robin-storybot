@@ -53,11 +53,15 @@ docs/plans/PLAN-turn-sync-on-mode-change.md.
   nobody (`runImmediateStatusAction`, `buildUnsavedBeforeActionPrompt` in `story/manage.js`).
 - **Writer notice when someone else closes their turn** (`notifyTurnClosed` in
   `story/_writerNotice.js`): admin Skip, Reassign, writer pause or removal, and story Close.
-  `txtTurnClosed`, plus `txtTurnClosedUnsavedContent` (link to the thread and its delete time)
-  when the thread was kept 24 hours for a draft. No notice when the writer did it themselves.
+  `txtTurnClosed`, whose optional block adds the thread link and delete time when the thread
+  was kept 24 hours for a draft. No notice when the writer did it themselves.
   `endTurnThread` now returns the scheduled delete time (or null), and `skipActiveTurn` returns
   `{ threadDeleteAt }`. Writers removed by the departed-member sweep get no notice.
-- Config keys `txtTurnClosed`, `txtTurnClosedUnsavedContent`, `txtManageUnsavedBeforeAction`, `btnManageSaveAndAction`, `btnManageActionWithoutSaving`,
+- **`replaceTemplateVariables`: doubled brackets inside a `{?...?}` block are literal**, so a
+  markdown link can sit in optional text: `{? [[Click here]]([turn_thread_link])?}` prints
+  `[Click here](...)` when kept and doesn't count as a missing token. Outside a block `[[...]]`
+  is unchanged (help text shows `[[break]]` as-is). Documented in CLAUDE.md and CONTRIBUTING.md.
+- Config keys `txtTurnClosed`, `txtManageUnsavedBeforeAction`, `btnManageSaveAndAction`, `btnManageActionWithoutSaving`,
   `txtTurnThreadModeChanged`, `txtTurnModeChanged`, `txtModeChangedSlowInstructions`,
   `txtModeChangedNormalInstructions`, `txtModeChangedQuickInstructions`,
   `txtQuickModeWelcomeSwitched`, `txtFinalizeQuickMode`.

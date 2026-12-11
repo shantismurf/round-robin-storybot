@@ -33,7 +33,7 @@ This Discord bot manages collaborative round-robin story writing events with the
 ### Configuration Management
 - Use `getConfigValue(key, guildID)` for all user-facing text and configuration variables. No hard-coded user-facing text (only "Yes", "No", "None", "On", "Off", and numeric literals may be hardcoded).
 - `getConfigValue` supports multi-language with language code and guild-specific customization. Default `guild_id = 1`.
-- Variables within template text that must be replaced with contextual values use bracket notation: `[story_id]` and use `replaceTemplateVariables()` for processing, passing a `valueKeyMap` with contextual data.
+- Variables within template text that must be replaced with contextual values use bracket notation: `[story_id]` and use `replaceTemplateVariables()` for processing, passing a `valueKeyMap` with contextual data. Optional text goes in `{?...?}` and is dropped when any `[token]` inside it is unfilled. Inside such a block, write literal brackets doubled, e.g. a link `{? [[Click here]]([turn_thread_link])?}`, which prints as `[Click here](...)` when the block is kept.
 
 #### Config Key Naming Convention: `[type][Location][Purpose][Name]`
 

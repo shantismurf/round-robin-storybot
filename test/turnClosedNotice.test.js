@@ -12,8 +12,7 @@ function fakes() {
 
 const writerRow = [{ notification_prefs: 'dm', title: 'The Long Road', rating: 'T', guild_id: '99' }];
 const cfgRows = [
-  { config_key: 'txtTurnClosed', config_value: 'Your turn in [story_title] has been closed.', guild_id: 1 },
-  { config_key: 'txtTurnClosedUnsavedContent', config_value: '[Click here]([turn_thread_link]) by [delete_time].', guild_id: 1 },
+  { config_value: 'Your turn in [story_title] has been closed.{? [[Click here]]([turn_thread_link]) by [delete_time].?}' },
 ];
 
 describe('notifyTurnClosed', () => {

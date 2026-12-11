@@ -119,8 +119,9 @@ held. Close already has its own confirm.
 
 Admin Skip, Reassign, writer pause or removal, and story Close used to end a turn and close its
 thread with no word to the writer. Now `notifyTurnClosed` sends, by their notification setting:
-`txtTurnClosed` "⏹️ **Your turn in [story_title] has been closed.**", plus, when the thread was
-kept 24 hours for a draft, `txtTurnClosedUnsavedContent` "You have unsaved content in your turn
-thread. [Click here]([turn_thread_link]) to save or delete your work. The thread will be
-automatically deleted [delete_time]." (LeeAnn's wording). Sent with the first line alone when
+`txtTurnClosed` "⏹️ **Your turn in [story_title] has been closed.**{? You have unsaved content in
+your turn thread. [[Click here]]([turn_thread_link]) to save or delete your work. The thread will
+be automatically deleted [delete_time].?}" (LeeAnn's wording). The optional block shows only
+when the thread was kept 24 hours for a draft. `replaceTemplateVariables` now treats doubled
+brackets inside a block as literal and prints them single (LeeAnn, 2026-12-11). Sent with the first line alone when
 there's no draft. Not sent when the writer did it themselves or was swept as a departed member.
