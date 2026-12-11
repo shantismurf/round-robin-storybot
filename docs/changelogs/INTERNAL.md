@@ -61,6 +61,9 @@ docs/plans/PLAN-turn-sync-on-mode-change.md.
   markdown link can sit in optional text: `{? [[Click here]]([turn_thread_link])?}` prints
   `[Click here](...)` when kept and doesn't count as a missing token. Outside a block `[[...]]`
   is unchanged (help text shows `[[break]]` as-is). Documented in CLAUDE.md and CONTRIBUTING.md.
+- **`replaceTemplateVariables`: a `{?...?}` block ends at the first `?}`**, so a plain question
+  mark inside one works. It used to stop at any `?`, leaving such a block's markers printed
+  literally. No existing config block changes (checked every config file against both patterns).
 - Config keys `txtTurnClosed`, `txtManageUnsavedBeforeAction`, `btnManageSaveAndAction`, `btnManageActionWithoutSaving`,
   `txtTurnThreadModeChanged`, `txtTurnModeChanged`, `txtModeChangedSlowInstructions`,
   `txtModeChangedNormalInstructions`, `txtModeChangedQuickInstructions`,

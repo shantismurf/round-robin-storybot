@@ -106,6 +106,13 @@ describe('replaceTemplateVariables', () => {
     const result = replaceTemplateVariables('Closed.{? [[Click here]]([link]) by [when].?}', { link: 'https://x/1' });
     assert.equal(result, 'Closed.');
   });
+  test('a question mark inside an optional block is plain text', () => {
+    assert.equal(replaceTemplateVariables('Done.{? Keep it? See [link].?}', { link: 'here' }), 'Done. Keep it? See here.');
+    assert.equal(replaceTemplateVariables('Done.{? Keep it? See [link].?}', {}), 'Done.');
+  });
+  test('two optional blocks in one template are handled separately', () => {
+    assert.equal(replaceTemplateVariables('A{? [x]?}B{? [y]?}C', { x: '1' }), 'A 1BC');
+  });
   test('doubled brackets outside an optional block are left as written', () => {
     const result = replaceTemplateVariables('Type [[break]] for a scene break in [title].', { title: 'Tale' });
     assert.equal(result, 'Type [[break]] for a scene break in Tale.');
