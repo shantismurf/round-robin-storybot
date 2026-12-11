@@ -26,7 +26,9 @@ the thing you will search for later is the old name.
 
 ## Unreleased
 
-Nothing yet.
+### Changed
+- Help wording (no bump, LeeAnn's review of 3.15.0): `txtHelp5WhatEdit` Story Mode line and
+  `txtHelp5AdminControls` Extend line reworded.
 
 ---
 
