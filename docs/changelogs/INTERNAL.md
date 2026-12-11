@@ -26,7 +26,51 @@ the thing you will search for later is the old name.
 
 ## Unreleased
 
+The turn sync entries below are proposed as 3.15.0 (MINOR), awaiting LeeAnn's OK on the number.
+See docs/plans/PLAN-turn-sync-on-mode-change.md.
+
+### Added
+- **A story mode change reaches the running turn** (`applyModeChange`, new `story/_turnRetime.js`).
+  Moving to or from Slow resets the deadline (none in Slow, now + turn length out of it). Normal
+  to Quick and back keeps it. Timer jobs are rescheduled for the new mode, the turn thread's
+  welcome post is edited in place, a switch out of Quick opens a turn thread, and the turn thread
+  (or story thread) and the writer get `txtTurnThreadModeChanged` / `txtTurnModeChanged`.
+- **`turn.welcome_message_id`** (migration 031): the welcome post's id, so it can be edited.
+  NULL for quick turns and turns started before this release, which fall back to the notice.
+- **Turn start log lines at production level:** `Turn started`, `Turn thread created`, the quick
+  mode feed announcement, and `Writer notified of turn by DM / feed mention`. A successful turn
+  start used to log nothing outside test mode.
+- Config keys `txtTurnThreadModeChanged`, `txtTurnModeChanged`, `txtModeChangedSlowInstructions`,
+  `txtModeChangedNormalInstructions`, `txtModeChangedQuickInstructions`,
+  `txtQuickModeWelcomeSwitched`, `txtFinalizeQuickMode`.
+
+### Changed
+- **One home for a turn's timer jobs** (`scheduleTurnJobs`), used by NextTurn, Resume, Extend and
+  a mode change. The reminder is placed the same distance before the deadline, so Extend now
+  moves the reminder as well as the timeout.
+- **Turn thread code moved to `story/_turnThread.js`**: `buildWelcomePost`, `postWelcomeMessage`,
+  `openTurnThread`, `refreshWelcomePost`, `loadActiveTurnContext`. `story/_turn.js` drops from
+  779 to about 650 lines.
+- **Resume re-times the turn from the saved mode and turn length**, not the manage panel's state,
+  which could hold an unsaved staged change. It also refreshes the welcome post's deadline, and
+  Extend does too.
+- **Extend is disabled on slow mode stories.** It gave a slow turn a deadline and a timeout.
+- Help: `txtHelp5WhatEdit` (Story Mode line) and `txtHelp5AdminControls` (Extend line) say how a
+  mode change and Extend behave.
+
+### Removed
+- `NextTurn`'s `dmMessage` return value. `StoryJoin` appended it to the joiner's confirmation,
+  which showed hard-coded English ("Normal mode thread created and notification sent") to
+  users. The same facts are now production log lines.
+
 ### Fixed
+- **Switching a story to Slow left the turn's timeout running**, so the "slow" turn still timed
+  out at its old deadline, and the status post kept showing the end time.
+- **Switching out of Slow left the turn with no deadline**, so it never timed out.
+- **Switching out of Quick stranded the writer** (no turn thread, `/story write` refused).
+- **Finalize still worked after a switch to Quick.** It now refuses with `txtFinalizeQuickMode`.
+- A quick entry confirmed on a turn that switched to Quick mid-turn now closes the leftover turn
+  thread (`confirmEntry` calls `endTurnThread`).
 - `node helper/cleanup.js` failed unless it was run from the project root: `sync-config.js` looked
   for `./db/config_files` relative to the working directory. The config and prompt file folders
   are now resolved from the scripts' own location (`sync-config.js`, `sync-prompts.js`).

@@ -1,8 +1,10 @@
-import { ChannelType, MessageType, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
+import { MessageType, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { getConfigValue, getTurnNumber, log, replaceTemplateVariables, discordTimestamp } from '../utilities.js';
 import { resolveFeedChannelId } from './_metadata.js';
 import { getActiveThreadId } from '../storybot.js';
 import { updateStoryStatusMessage } from './_storyStatus.js';
+import { openTurnThread } from './_turnThread.js';
+import { scheduleTurnJobs } from './_turnRetime.js';
 import { STORY_STATUS, TURN_STATUS, JOB_STATUS, WRITER_STATUS, STORY_MODE, ENTRY_STATUS } from '../constants.js';
 
 /**
@@ -194,72 +196,23 @@ export async function NextTurn(connection, interaction, storyWriterId, { deferAn
     const turnId = turnResult.insertId;
     log(`NextTurn: created turn ${turnId} for writer ${storyWriterId} (${writer.discord_display_name}) story ${writer.story_id} mode=${writer.mode}`, { show: false, guildName: interaction?.guild?.name });
 
-    if (!isSlowMode) {
-      // Schedule turnTimeout job
-      await connection.execute(
-        `INSERT INTO job (job_type, payload, run_at, job_status, turn_id) VALUES (?, ?, ?, ?, ?)`,
-        ['turnTimeout', JSON.stringify({ turnId, storyId: writer.story_id, guildId: writer.guild_id }), turnEndsAt, JOB_STATUS.PENDING, turnId]
-      );
-
-      // Schedule turnReminder job if configured (percent-based, fires once)
-      if (writer.reminder_timing > 0) {
-        const reminderTime = new Date(Date.now() + turnReminderOffsetMs(writer.turn_length_hours, writer.reminder_timing, false));
-        await connection.execute(
-          `INSERT INTO job (job_type, payload, run_at, job_status, turn_id) VALUES (?, ?, ?, ?, ?)`,
-          ['turnReminder', JSON.stringify({ turnId, storyId: writer.story_id, guildId: writer.guild_id, writerUserId: writer.discord_user_id }), reminderTime, JOB_STATUS.PENDING, turnId]
-        );
-      }
-    } else if (writer.reminder_timing > 0) {
-      // Slow mode: schedule repeating reminder (hours-based; re-schedules itself on each fire)
-      const reminderTime = new Date(Date.now() + turnReminderOffsetMs(writer.turn_length_hours, writer.reminder_timing, true));
-      await connection.execute(
-        `INSERT INTO job (job_type, payload, run_at, job_status, turn_id) VALUES (?, ?, ?, ?, ?)`,
-        ['turnSlowReminder', JSON.stringify({ turnId, storyId: writer.story_id, guildId: writer.guild_id, writerUserId: writer.discord_user_id, reminderHours: writer.reminder_timing }), reminderTime, JOB_STATUS.PENDING, turnId]
-      );
-    }
+    // Timer jobs for the turn's mode: shared with Resume, Extend and a mode change so the four
+    // can't drift apart (story/_turnRetime.js).
+    await scheduleTurnJobs(connection, { ...writer, turn_id: turnId }, turnEndsAt);
 
     let threadId = null;
-    let dmMessage = '';
 
     const turnNumber = await getTurnNumber(connection, writer.story_id);
+    log(`Turn started: story ${writer.title} (${writer.story_id}), turn ${turnNumber} (id ${turnId}), writer ${writer.discord_display_name} (${writer.discord_user_id}), mode=${writer.mode}, ends ${turnEndsAt ? turnEndsAt.toISOString() : 'no timer'}`, { show: true, guildName: interaction?.guild?.name });
 
     if (writer.mode === STORY_MODE.QUICK) {
       // Quick mode — feed announcement, no turn thread
       await handleQuickModeNotification(connection, interaction, writer, guild_id, turnEndsAt);
-      dmMessage = 'Quick mode notification sent';
     } else {
       // Normal and Slow mode — create turn thread on the feed channel
-      const storyFeedChannelId = await resolveFeedChannelId(connection, guild_id, writer.rating ?? 'NR');
-      const channel = await interaction.guild.channels.fetch(storyFeedChannelId);
-
-      const threadTitleTemplate = await getConfigValue(connection, 'txtTurnThreadTitle', guild_id);
-      const threadTitle = replaceTemplateVariables(threadTitleTemplate, {
-        story_id: writer.guild_story_id,
-        storyTurnNumber: turnNumber,
-        'user display name': writer.discord_display_name
-      });
-
-      const isPrivateThread = writer.story_turn_privacy || writer.turn_privacy;
-      const thread = await channel.threads.create({
-        name: threadTitle,
-        type: isPrivateThread ? ChannelType.PrivateThread : ChannelType.PublicThread,
-        reason: `Turn thread for story ${writer.story_id}`
-      });
-
+      const thread = await openTurnThread(connection, interaction.guild, writer, turnId, turnNumber, turnEndsAt);
       threadId = thread.id;
-
-      if (isPrivateThread) {
-        await thread.members.add(writer.discord_user_id);
-      }
-
-      await connection.execute(
-        `UPDATE turn SET thread_id = ? WHERE turn_id = ?`,
-        [threadId, turnId]
-      );
-
-      await postWelcomeMessage(connection, thread, writer, guild_id, turnEndsAt);
       await handleWriterNotification(connection, interaction, writer, threadId, guild_id, turnEndsAt);
-      dmMessage = `${isSlowMode ? 'Slow' : 'Normal'} mode thread created and notification sent`;
     }
 
     // Update status embed then post the turn-start line — order matters in the story thread.
@@ -294,7 +247,6 @@ export async function NextTurn(connection, interaction, storyWriterId, { deferAn
       success: true,
       turnId,
       threadId,
-      dmMessage,
       announce: deferAnnouncement ? announce : null
     };
 
@@ -644,6 +596,7 @@ async function handleQuickModeNotification(connection, interaction, writer, guil
   const storyFeedChannelId = await resolveFeedChannelId(connection, guild_id, writer.rating ?? 'NR');
   const channel = await interaction.guild.channels.fetch(storyFeedChannelId);
   await channel.send(feedMessage);
+  log(`Quick mode turn announced in feed channel ${storyFeedChannelId}: story ${writer.title} (${writer.story_id}), writer ${writer.discord_display_name} (${writer.discord_user_id})`, { show: true, guildName: interaction?.guild?.name });
 }
 
 async function handleWriterNotification(connection, interaction, writer, linkToThreadId, guild_id, turnEndsAt) {
@@ -680,14 +633,16 @@ async function handleWriterNotification(connection, interaction, writer, linkToT
     const feedChannelId = await resolveFeedChannelId(connection, guild_id, writer.rating ?? 'NR');
     const channel = await interaction.guild.channels.fetch(feedChannelId);
     await channel.send(`<@${writer.discord_user_id}> ${txt}`);
+    log(`Writer notified of turn by feed mention: ${writer.discord_display_name} (${writer.discord_user_id}), story ${writer.title} (${writer.story_id})`, { show: true, guildName: interaction?.guild?.name });
   } else {
     const dmKey = `txtDMTurnStart${modeKey}`;
     const txt = applyTokens(await getConfigValue(connection, dmKey, guild_id));
     try {
       const user = await interaction.client.users.fetch(writer.discord_user_id);
       await user.send(txt);
+      log(`Writer notified of turn by DM: ${writer.discord_display_name} (${writer.discord_user_id}), story ${writer.title} (${writer.story_id})`, { show: true, guildName: interaction?.guild?.name });
     } catch (dmError) {
-      log(`handleWriterNotification: DM failed for user ${writer.discord_user_id}, falling back to mention: ${dmError?.message}`, { show: true, guildName: interaction?.guild?.name });
+      log(`handleWriterNotification: turn start DM failed for ${writer.discord_display_name} (${writer.discord_user_id}), story ${writer.title} (${writer.story_id}), falling back to feed mention: ${dmError?.message}`, { show: true, guildName: interaction?.guild?.name });
       const mentionKey = `txtMentionTurnStart${modeKey}`;
       const mentionTxt = applyTokens(await getConfigValue(connection, mentionKey, guild_id));
       const feedChannelId = await resolveFeedChannelId(connection, guild_id, writer.rating ?? 'NR');
@@ -695,85 +650,4 @@ async function handleWriterNotification(connection, interaction, writer, linkToT
       await channel.send(`<@${writer.discord_user_id}> ${mentionTxt}`);
     }
   }
-}
-
-async function postWelcomeMessage(connection, thread, writer, guild_id, turnEndsAt) {
-  log(`postWelcomeMessage: entry storyId=${writer.story_id} (${writer.title}) writerId=${writer.discord_user_id} (${writer.discord_display_name}) mode=${writer.mode}`, { show: false });
-  const isSlowMode = writer.mode === STORY_MODE.SLOW;
-  const mediaChannelId = await getConfigValue(connection, 'cfgMediaChannelId', guild_id);
-  const mediaConfigured = mediaChannelId && mediaChannelId !== 'cfgMediaChannelId';
-
-  let welcomeKey;
-  if (isSlowMode) {
-    welcomeKey = mediaConfigured ? ['txtSlowModeWelcome', 'txtNormalModeImageHelp'] : ['txtSlowModeWelcomeNoMedia'];
-  } else {
-    welcomeKey = mediaConfigured ? ['txtNormalModeWelcome', 'txtNormalModeImageHelp'] : ['txtNormalModeWelcomeNoMedia'];
-  }
-
-  const cfgKeys = [...welcomeKey, 'btnFinalizeEntry', 'btnSkipTurn', 'btnViewLastEntry'];
-  const cfg = await getConfigValue(connection, cfgKeys, guild_id);
-  const welcomeMsg = welcomeKey.map(key => cfg[key]).join('\n\n');
-
-  const storyThreadLink = `https://discord.com/channels/${guild_id}/${getActiveThreadId(writer)}`;
-  const welcomeTokens = {
-    story_title: writer.title,
-    story_id: writer.guild_story_id,
-    story_thread_link: storyThreadLink,
-  };
-  if (!isSlowMode && turnEndsAt) {
-    const unixTs = Math.floor(turnEndsAt.getTime() / 1000);
-    welcomeTokens.turn_end_full = `<t:${unixTs}:F>`;
-    welcomeTokens.turn_end_relative = `<t:${unixTs}:R>`;
-  }
-  const welcomeContent = replaceTemplateVariables(welcomeMsg, welcomeTokens);
-
-  // Check whether there is a previous confirmed entry to offer
-  const [lastEntryRows] = await connection.execute(
-    `SELECT se.content, sw.discord_display_name
-     FROM story_entry se
-     JOIN turn t ON se.turn_id = t.turn_id
-     JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
-     WHERE sw.story_id = ? AND se.entry_status = ?
-     ORDER BY t.started_at DESC LIMIT 1`,
-    [writer.story_id, ENTRY_STATUS.CONFIRMED]
-  );
-  const hasPreviousEntry = lastEntryRows.length > 0;
-
-  const buttons = [
-    new ButtonBuilder()
-      .setCustomId(`finalize_entry_${writer.story_id}`)
-      .setLabel(cfg.btnFinalizeEntry)
-      .setStyle(ButtonStyle.Success),
-    new ButtonBuilder()
-      .setCustomId(`skip_turn_${writer.story_id}`)
-      .setLabel(cfg.btnSkipTurn)
-      .setStyle(ButtonStyle.Secondary),
-  ];
-
-  if (hasPreviousEntry) {
-    buttons.push(
-      new ButtonBuilder()
-        .setCustomId(`view_last_entry_${writer.story_id}`)
-        .setLabel(cfg.btnViewLastEntry)
-        .setStyle(ButtonStyle.Secondary)
-    );
-  }
-
-  const row = new ActionRowBuilder().addComponents(buttons);
-
-  // Embed, not plain content (docs/plans/PLAN-panel-rework-and-ground-rules.md Part 2, "Welcome-
-  // message embed conversion comes first") — plain `content` parses @everyone/role/user mentions
-  // live, and this is the one place admin-authored freeform text (Ground Rules, once wired in
-  // below) would flow into a message a writer can't opt out of seeing. Embeds never parse
-  // mentions regardless of what ends up in them. Accent color matches the mode colors already
-  // used for the story panel container (story/_metadataModals.js's buildStoryPanel).
-  const modeColors = { [STORY_MODE.QUICK]: 0xE040FB, [STORY_MODE.SLOW]: 0x5865F2 };
-  const welcomeEmbed = new EmbedBuilder()
-    .setDescription(welcomeContent)
-    .setColor(modeColors[writer.mode] ?? 0x57F287);
-
-  await thread.send({
-    embeds: [welcomeEmbed],
-    components: [row]
-  });
 }

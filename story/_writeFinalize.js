@@ -5,7 +5,7 @@ import { getActiveThreadId } from '../storybot.js';
 import { buildEntryPages, buildEntryEmbed, postEntryToThread, stepImagePage, ENTRY_FOOTER_KEYS } from './_entryRenderer.js';
 import { resolveMentionsToPlainText } from './_entryMarkup.js';
 import { pendingPreviewData } from './_state.js';
-import { TURN_STATUS, ENTRY_STATUS } from '../constants.js';
+import { TURN_STATUS, ENTRY_STATUS, STORY_MODE } from '../constants.js';
 import { confirmedEntryCountSubquery, nextEntryOrder } from './_entryOrder.js';
 import { insertEntry } from './_entryContent.js';
 
@@ -77,7 +77,7 @@ export async function handleFinalizeEntry(connection, interaction) {
     let turnInfo, writerId;
     if (isAdmin) {
       const [rows] = await connection.execute(
-        `SELECT t.turn_id, t.thread_id, sw.discord_user_id, s.scene_break_divider,
+        `SELECT t.turn_id, t.thread_id, sw.discord_user_id, s.scene_break_divider, s.mode, s.guild_story_id,
                 ${confirmedEntryCountSubquery()} + 1 AS turn_number
          FROM turn t
          JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
@@ -89,7 +89,7 @@ export async function handleFinalizeEntry(connection, interaction) {
       writerId = rows[0]?.discord_user_id;
     } else {
       const [rows] = await connection.execute(
-        `SELECT t.turn_id, t.thread_id, sw.discord_user_id, s.scene_break_divider,
+        `SELECT t.turn_id, t.thread_id, sw.discord_user_id, s.scene_break_divider, s.mode, s.guild_story_id,
                 ${confirmedEntryCountSubquery()} + 1 AS turn_number
          FROM turn t
          JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
@@ -107,6 +107,14 @@ export async function handleFinalizeEntry(connection, interaction) {
       return;
     }
     log(`handleFinalizeEntry: found turn ${turnInfo[0].turn_id} for writer ${writerId}`, { show: false, guildName: interaction?.guild?.name });
+
+    // A story switched to Quick mid-turn keeps its turn thread for the writer's draft, but its
+    // entries go through /story write. An old Finalize button would otherwise still post one.
+    if (turnInfo[0].mode === STORY_MODE.QUICK) {
+      log(`handleFinalizeEntry: Finalize refused on quick mode story ${storyId}, turn ${turnInfo[0].turn_id}, user ${interaction.user.username} (${interaction.user.id})`, { show: true, guildName: interaction?.guild?.name });
+      await interaction.editReply({ content: replaceTemplateVariables(await getConfigValue(connection, 'txtFinalizeQuickMode', guildId), { story_id: turnInfo[0].guild_story_id }) });
+      return;
+    }
 
     const thread = await interaction.guild.channels.fetch(turnInfo[0].thread_id);
     const messages = await thread.messages.fetch({ limit: 100 });

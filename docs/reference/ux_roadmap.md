@@ -249,7 +249,20 @@ stay hidden until the Hub owner approves them.
  and are deliberately immediate, since resume restores the thread and grants a fresh full
  turn length. Resume announces the restarted turn in the story thread (all modes, no end time in slow,
  with the /story write instruction for quick mode). Extend posts the new deadline to the turn
- thread (story thread for quick mode) and notifies the writer. Close/reopen are documented under /story manage above.)
+ thread (story thread for quick mode), edits the welcome post's deadline and notifies the writer.
+ Extend is disabled on slow mode stories. Close/reopen are documented under /story manage above.
+
+ Story mode change on a live turn (Save Settings, story/_turnRetime.js applyModeChange):
+   Normal/Quick -> Slow: deadline and timeout removed, slow reminder scheduled
+   Slow -> Normal/Quick: fresh deadline = now + turn length
+   Normal <-> Quick: deadline kept (admin uses Extend to move it)
+   -> Quick with a turn thread: welcome post edited to txtQuickModeWelcomeSwitched, Finalize
+      button removed (Pass/View Last Entry stay), thread stays open for the draft, Finalize
+      refuses with txtFinalizeQuickMode, thread closes normally when /story write confirms
+   Quick -> Normal/Slow: turn thread opened with the welcome post
+   Every switch: txtTurnThreadModeChanged in the turn thread (story thread when there is none
+   or it was just opened), txtTurnModeChanged to the writer, status post refreshed.
+   Paused story: jobs wait for Resume, no deadline shown in the notices.)
 ```
 
 ### `/mystory` Command Flows

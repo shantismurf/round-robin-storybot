@@ -323,11 +323,7 @@ export async function StoryJoin(connection, interaction, storyInput, storyId) {
 
     if (shouldStartTurn) {
       const turnResult = await NextTurn(connection, interaction, storyWriterId);
-      if (turnResult.success) {
-        if (turnResult.dmMessage) {
-          confirmationMessage += `\n${turnResult.dmMessage}`;
-        }
-      } else {
+      if (!turnResult.success) {
         log(`StoryJoin: NextTurn failed activating story ${storyId} — story has no active turn: ${turnResult.error}`, { show: true, guildName: interaction?.guild?.name, hub: true });
       }
     }

@@ -4,7 +4,9 @@ import { PickNextWriter, NextTurn, skipActiveTurn, postStoryThreadActivity } fro
 import { notifyTurnWriter } from './_writerNotice.js';
 import { getActiveThreadId } from '../storybot.js';
 import { updateStoryStatusMessage } from './_storyStatus.js';
-import { TURN_STATUS, WRITER_STATUS, JOB_STATUS, ENTRY_STATUS } from '../constants.js';
+import { TURN_STATUS, WRITER_STATUS, ENTRY_STATUS, STORY_MODE } from '../constants.js';
+import { loadActiveTurnContext, refreshWelcomePost } from './_turnThread.js';
+import { scheduleTurnJobs } from './_turnRetime.js';
 import { turnNumberSubquery } from './_entryOrder.js';
 
 // Keyed by admin user ID — holds context for the pending turn action
@@ -40,7 +42,9 @@ export function buildTurnActionsPanel(state, activeTurn, cfg) {
 
   const row1 = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('story_manage_ta_skip').setLabel(cfg.btnTurnSkip).setStyle(ButtonStyle.Danger).setDisabled(!activeTurn),
-    new ButtonBuilder().setCustomId('story_manage_ta_extend').setLabel(cfg.btnTurnExtend).setStyle(ButtonStyle.Secondary).setDisabled(!activeTurn),
+    // Off for slow mode: a slow turn has no deadline to extend, and extending one gave it a
+    // deadline and a timeout. Reads the saved mode, not one staged on the panel but unsaved.
+    new ButtonBuilder().setCustomId('story_manage_ta_extend').setLabel(cfg.btnTurnExtend).setStyle(ButtonStyle.Secondary).setDisabled(!activeTurn || (state.originalFields?.storyMode ?? state.storyMode) === STORY_MODE.SLOW),
     new ButtonBuilder().setCustomId('story_manage_ta_next').setLabel(cfg.btnTurnNext).setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId('story_manage_ta_reassign').setLabel(cfg.btnTurnReassign).setStyle(ButtonStyle.Secondary).setDisabled(!activeTurn)
   );
@@ -408,15 +412,8 @@ export async function handleTurnActionModal(connection, interaction, manageState
     }
 
     try {
-      const [activeTurnRows] = await connection.execute(
-        `SELECT t.turn_id, t.thread_id, sw.discord_user_id, sw.discord_display_name, sw.notification_prefs,
-                s.title, s.story_thread_id, s.restricted_thread_id, s.rating
-         FROM turn t
-         JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
-         JOIN story s ON s.story_id = sw.story_id
-         WHERE sw.story_id = ? AND t.turn_status = ?`,
-        [storyId, TURN_STATUS.ACTIVE]
-      );
+      const liveTurn = await loadActiveTurnContext(connection, storyId, TURN_STATUS.ACTIVE);
+      const activeTurnRows = liveTurn ? [liveTurn] : [];
       if (activeTurnRows.length === 0) {
         pendingTurnActionData.delete(adminId);
         return await interaction.reply({ content: await getConfigValue(connection, 'txtAdminNoActiveTurn', guildId), flags: MessageFlags.Ephemeral });
@@ -435,15 +432,11 @@ export async function handleTurnActionModal(connection, interaction, manageState
       );
       const { new_end_unix: newEndUnix, turn_ends_at: newTurnEndsAt } = updatedRows[0];
 
-      // Cancel old timeout job and schedule new one
-      await connection.execute(
-        `UPDATE job SET job_status = ? WHERE turn_id = ? AND job_type = 'turnTimeout' AND job_status = ?`,
-        [JOB_STATUS.CANCELLED, turnId, JOB_STATUS.PENDING]
-      );
-      await connection.execute(
-        `INSERT INTO job (job_type, payload, run_at, job_status, turn_id) VALUES (?, ?, ?, ?, ?)`,
-        ['turnTimeout', JSON.stringify({ turnId, storyId, guildId }), newTurnEndsAt, JOB_STATUS.PENDING, turnId]
-      );
+      // Timeout and reminder both move with the new deadline (story/_turnRetime.js). The
+      // reminder used to stay on the old schedule.
+      activeTurn.turn_ends_at = newTurnEndsAt;
+      await scheduleTurnJobs(connection, activeTurn, newTurnEndsAt);
+      refreshWelcomePost(connection, interaction.guild, activeTurn).catch(() => {});
 
       // Extend is the only turn action that edits a turn in place — Skip, Designate Next and
       // Reassign all go through NextTurn, which refreshes the status post itself. Without this

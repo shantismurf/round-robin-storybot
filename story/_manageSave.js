@@ -10,6 +10,7 @@ import { migrateStoryThread } from './_migration.js';
 import { crossesBarrier, isRestricted, isRestrictedChannelConfigured } from './_metadata.js';
 import { resolveGroundRules, buildGroundRulesEmbed } from './_groundRules.js';
 import { postStoryThreadActivity } from './_turn.js';
+import { applyModeChange } from './_turnRetime.js';
 import { finalMessage } from './_metadataModals.js';
 import { pendingManageData } from './manage.js';
 
@@ -42,6 +43,14 @@ export async function handleManageSave(connection, interaction, state) {
       ]
     );
     log(`handleManageSave: story fields written for storyId=${state.storyId}`, { show: true, guildName: state.guildName });
+
+    // A mode change reaches the running turn too: deadline, timer jobs, turn thread and welcome
+    // post, plus notices (docs/plans/PLAN-turn-sync-on-mode-change.md). Runs before the status
+    // post refresh below so that post reads the turn's new deadline. Never throws.
+    const originalMode = state.originalFields?.storyMode;
+    if (originalMode !== undefined && originalMode !== state.storyMode) {
+      await applyModeChange(connection, interaction.guild, interaction.client, state.storyId, originalMode, state.storyMode);
+    }
 
     // Ground Rules change notification — story-level only; editing the server's master
     // vocabulary in /storyadmin setup never triggers a thread post. Compares against the
@@ -96,7 +105,10 @@ export async function handleManageSave(connection, interaction, state) {
     const turnLengthChanged = state.originalFields?.turnLength !== state.turnLength;
     const liveTurnEndsUnix = state.activeTurn?.turn_ends_unix ?? null;
     let confirmation = savedText;
-    if (turnLengthChanged && liveTurnEndsUnix) {
+    // Skipped on a mode change: the turn's deadline was just handled by applyModeChange above,
+    // so state.activeTurn's deadline is the old one and the note would be wrong.
+    const modeChanged = originalMode !== undefined && originalMode !== state.storyMode;
+    if (turnLengthChanged && liveTurnEndsUnix && !modeChanged) {
       log(`handleManageSave: turn length ${state.originalFields?.turnLength}h→${state.turnLength}h with turn ${state.activeTurn?.turn_id} still running — live deadline left alone`, { show: true, guildName: state.guildName });
       confirmation += `\n\n${replaceTemplateVariables(state.cfg.txtManageTurnLengthLiveTurnNote, {
         // Number only — the unit word comes from txtHrs, which already existed and was unused,

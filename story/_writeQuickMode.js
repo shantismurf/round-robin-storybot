@@ -1,6 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags } from 'discord.js';
 import { getConfigValue, log, replaceTemplateVariables, resolveStoryId, validateStoryAccess, validateActiveWriter } from '../utilities.js';
-import { PickNextWriter, NextTurn, endTurnGuarded } from './_turn.js';
+import { PickNextWriter, NextTurn, endTurnGuarded, endTurnThread } from './_turn.js';
 import { getActiveThreadId } from '../storybot.js';
 import { buildEntryPages, buildEntryEmbed, postEntryToThread, ENTRY_FOOTER_KEYS } from './_entryRenderer.js';
 import { resolveMentionsToPlainText } from './_entryMarkup.js';
@@ -194,7 +194,7 @@ export async function confirmEntry(connection, entryId, interaction) {
     `, [ENTRY_STATUS.CONFIRMED, entryOrder, entryId]);
 
     const [entryInfo] = await txn.execute(`
-      SELECT se.turn_id, se.content, sw.story_id, sw.discord_user_id, sw.discord_display_name,
+      SELECT se.turn_id, se.content, sw.story_id, sw.discord_user_id, sw.discord_display_name, t.thread_id,
              s.story_thread_id, s.restricted_thread_id, s.rating, s.show_authors, s.scene_break_divider,
              ${turnNumberSubquery()} as turn_number
       FROM story_entry se
@@ -208,7 +208,7 @@ export async function confirmEntry(connection, entryId, interaction) {
       throw new Error(`Entry not found for ID ${entryId}`);
     }
 
-    const { turn_id, content, story_id, discord_display_name, show_authors, scene_break_divider, turn_number } = entryInfo[0];
+    const { turn_id, content, story_id, discord_user_id, discord_display_name, show_authors, scene_break_divider, turn_number, thread_id: turnThreadId } = entryInfo[0];
     const activeThreadId = getActiveThreadId(entryInfo[0]);
 
     const ended = await endTurnGuarded(txn, turn_id);
@@ -228,6 +228,13 @@ export async function confirmEntry(connection, entryId, interaction) {
       : { success: false, error: 'No eligible next writer' };
 
     await txn.commit();
+
+    // A turn that started in normal or slow mode and switched to Quick still has its turn thread,
+    // kept for the writer's draft. Close it the same way a finalized turn's thread is closed.
+    if (turnThreadId) {
+      await endTurnThread(connection, interaction.guild, turnThreadId, discord_user_id, interaction.guild.id)
+        .catch(err => log(`confirmEntry: turn thread ${turnThreadId} cleanup failed for story ${story_id}: ${err?.stack ?? err}`, { show: true, guildName: interaction?.guild?.name }));
+    }
 
     if (!nextTurnResult.success) {
       log(`confirmEntry: NextTurn failed for story ${story_id} after turn ${turn_id} was confirmed — story has no active turn: ${nextTurnResult.error}`, { show: true, guildName: interaction?.guild?.name, hub: true });
