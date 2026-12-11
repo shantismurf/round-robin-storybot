@@ -52,6 +52,8 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('txtQuickModeWelcomeSwitched', '## This story is now in Quick mode
 Your turn continues, but entries now go through `/story write [story_id]` instead of this thread. Copy anything you''ve drafted here into `/story write`.{? Your turn ends [turn_end_full], [turn_end_relative].?}', 'en', 1),
 ('txtFinalizeQuickMode', 'This story is now in Quick mode. Use `/story write [story_id]` to submit your entry.', 'en', 1),
+('txtTurnClosed', '⏹️ **Your turn in [story_title] has been closed.**', 'en', 1),
+('txtTurnClosedUnsavedContent', 'You have unsaved content in your turn thread. [Click here]([turn_thread_link]) to save or delete your work. The thread will be automatically deleted [delete_time].', 'en', 1),
 ('txtStoryThreadTurnStart', '✍️ **Turn [turn_number]:** It''s **[writer_name]**''s turn! Deadline: [turn_end_full] ([turn_end_relative]).', 'en', 1),
 ('txtStoryThreadTurnStartSlow', '🔵 **Turn [turn_number]:** It''s **[writer_name]**''s turn! (No turn timer — finalize or pass when ready.)', 'en', 1),
 ('txtStoryThreadTurnSkip', '⏭️ **[writer_name]** passed their turn.', 'en', 1),

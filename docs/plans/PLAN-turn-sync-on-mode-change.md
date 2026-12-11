@@ -115,7 +115,12 @@ changes in place before resuming the story." Buttons: `btnManageSaveAndAction` "
 `btnManageActionWithoutSaving` "[action] Without Saving", and Cancel (`btnCancel`). Pause is not
 held. Close already has its own confirm.
 
-## Follow-up noted, not in this PR
+## Writer notice when someone else closes their turn (added 2026-12-11)
 
-Admin Skip, Reassign and story Close end a turn and close its thread with no notice to the
-writer. Proposed: a writer notice through `notifyTurnWriter`.
+Admin Skip, Reassign, writer pause or removal, and story Close used to end a turn and close its
+thread with no word to the writer. Now `notifyTurnClosed` sends, by their notification setting:
+`txtTurnClosed` "⏹️ **Your turn in [story_title] has been closed.**", plus, when the thread was
+kept 24 hours for a draft, `txtTurnClosedUnsavedContent` "You have unsaved content in your turn
+thread. [Click here]([turn_thread_link]) to save or delete your work. The thread will be
+automatically deleted [delete_time]." (LeeAnn's wording). Sent with the first line alone when
+there's no draft. Not sent when the writer did it themselves or was swept as a departed member.

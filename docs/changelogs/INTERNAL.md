@@ -51,7 +51,13 @@ docs/plans/PLAN-turn-sync-on-mode-change.md.
   With unsaved changes the panel shows `txtManageUnsavedBeforeAction` with Save and [action]
   (saves, then acts), [action] Without Saving, and Cancel. Pause goes ahead, since it notifies
   nobody (`runImmediateStatusAction`, `buildUnsavedBeforeActionPrompt` in `story/manage.js`).
-- Config keys `txtManageUnsavedBeforeAction`, `btnManageSaveAndAction`, `btnManageActionWithoutSaving`,
+- **Writer notice when someone else closes their turn** (`notifyTurnClosed` in
+  `story/_writerNotice.js`): admin Skip, Reassign, writer pause or removal, and story Close.
+  `txtTurnClosed`, plus `txtTurnClosedUnsavedContent` (link to the thread and its delete time)
+  when the thread was kept 24 hours for a draft. No notice when the writer did it themselves.
+  `endTurnThread` now returns the scheduled delete time (or null), and `skipActiveTurn` returns
+  `{ threadDeleteAt }`. Writers removed by the departed-member sweep get no notice.
+- Config keys `txtTurnClosed`, `txtTurnClosedUnsavedContent`, `txtManageUnsavedBeforeAction`, `btnManageSaveAndAction`, `btnManageActionWithoutSaving`,
   `txtTurnThreadModeChanged`, `txtTurnModeChanged`, `txtModeChangedSlowInstructions`,
   `txtModeChangedNormalInstructions`, `txtModeChangedQuickInstructions`,
   `txtQuickModeWelcomeSwitched`, `txtFinalizeQuickMode`.
@@ -82,7 +88,8 @@ docs/plans/PLAN-turn-sync-on-mode-change.md.
 - **Switching out of Quick stranded the writer** (no turn thread, `/story write` refused).
 - **Finalize still worked after a switch to Quick.** It now refuses with `txtFinalizeQuickMode`.
 - A quick entry confirmed on a turn that switched to Quick mid-turn now closes the leftover turn
-  thread (`confirmEntry` calls `endTurnThread`).
+  thread (`confirmEntry` calls `endTurnThread`). Story Close (`close.js`, `_manageClose.js`) now
+  cleans up any turn thread, not only on normal and slow stories, for the same reason.
 
 
 ### Also in this release

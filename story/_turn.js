@@ -5,6 +5,7 @@ import { getActiveThreadId } from '../storybot.js';
 import { updateStoryStatusMessage } from './_storyStatus.js';
 import { openTurnThread } from './_turnThread.js';
 import { scheduleTurnJobs } from './_turnRetime.js';
+import { notifyTurnClosed } from './_writerNotice.js';
 import { STORY_STATUS, TURN_STATUS, JOB_STATUS, WRITER_STATUS, STORY_MODE, ENTRY_STATUS } from '../constants.js';
 
 /**
@@ -304,15 +305,17 @@ export async function deleteThreadAndAnnouncement(thread) {
  * schedules a 24h deletion with a Delete Now button, or deletes immediately.
  * Safe to call with a null/undefined threadId — returns early if no thread.
  */
+// Returns the scheduled delete time when the thread is kept 24h for the writer's draft, or null
+// when it was deleted (or there was none), so a caller can tell the writer where their work is.
 export async function endTurnThread(connection, guild, threadId, writerDiscordUserId, guildId, { forceDelete = false } = {}) {
-  if (!threadId) return;
+  if (!threadId) return null;
   try {
     const thread = await guild.channels.fetch(threadId).catch(() => null);
-    if (!thread) return;
+    if (!thread) return null;
     if (forceDelete) {
       await deleteThreadAndAnnouncement(thread);
       log(`endTurnThread: thread ${threadId} force-deleted (writer chose Delete over the 24h preserve)`, { show: true, guildName: guild?.name });
-      return;
+      return null;
     }
     const messages = await thread.messages.fetch({ limit: 50 });
     const hasContent = messages.some(m => !m.author.bot && m.author.id === String(writerDiscordUserId));
@@ -336,12 +339,14 @@ export async function endTurnThread(connection, guild, threadId, writerDiscordUs
       );
       await renameThreadPendingDeletion(connection, thread, threadId, guildId);
       log(`endTurnThread: thread ${threadId} has draft content — scheduled delete at ${deleteAt.toISOString()}`, { show: true, guildName: guild?.name });
-    } else {
-      await deleteThreadAndAnnouncement(thread);
-      log(`endTurnThread: thread ${threadId} empty — deleted immediately`, { show: false, guildName: guild?.name });
+      return deleteAt;
     }
+    await deleteThreadAndAnnouncement(thread);
+    log(`endTurnThread: thread ${threadId} empty — deleted immediately`, { show: false, guildName: guild?.name });
+    return null;
   } catch (err) {
     log(`endTurnThread failed for thread ${threadId}: ${err}`, { show: true, guildName: guild?.name });
+    return null;
   }
 }
 
@@ -470,7 +475,9 @@ export async function closeStoryInternals(connection, ctx, storyId) {
  * writer) or advance to the next one. Callers keep their own confirmation UI and
  * reply text — this only performs the state change and its Discord side-effects.
  */
-export async function departWriter(connection, ctx, storyId, writerId, discordUserId) {
+// notifyWriter: true when an admin removed the writer, so they hear their turn was closed.
+// A writer leaving on their own knows already.
+export async function departWriter(connection, ctx, storyId, writerId, discordUserId, { notifyWriter = false } = {}) {
   const [activeTurnRows] = await connection.execute(
     `SELECT turn_id, thread_id FROM turn WHERE story_writer_id = ? AND turn_status = ?`,
     [writerId, TURN_STATUS.ACTIVE]
@@ -485,8 +492,12 @@ export async function departWriter(connection, ctx, storyId, writerId, discordUs
   if (activeTurnRows.length > 0) {
     const { turn_id: turnId, thread_id: threadId } = activeTurnRows[0];
     turnEnded = await endTurnGuarded(connection, turnId);
+    let threadDeleteAt = null;
     if (turnEnded && threadId) {
-      await endTurnThread(connection, ctx.guild, threadId, discordUserId, ctx.guild.id);
+      threadDeleteAt = await endTurnThread(connection, ctx.guild, threadId, discordUserId, ctx.guild.id);
+    }
+    if (turnEnded && notifyWriter) {
+      await notifyTurnClosed(connection, ctx.guild, ctx.client, storyId, discordUserId, threadId, threadDeleteAt, { actorId: ctx.user?.id });
     }
   }
 
@@ -548,8 +559,9 @@ export async function skipActiveTurn(connection, guild, turnId, threadId, writer
     log(`skipActiveTurn: turn ${turnId} already ended — skipping thread cleanup and turn advance`, { show: true, guildName: guild?.name });
     return false;
   }
-  await endTurnThread(connection, guild, threadId, writerDiscordUserId, guild.id);
-  return true;
+  const threadDeleteAt = await endTurnThread(connection, guild, threadId, writerDiscordUserId, guild.id);
+  // Truthy either way, so callers that only test `if (!ended)` are unaffected.
+  return { threadDeleteAt };
 }
 
 /**

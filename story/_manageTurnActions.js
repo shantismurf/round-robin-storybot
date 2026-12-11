@@ -1,7 +1,7 @@
 import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, MessageFlags } from 'discord.js';
 import { getConfigValue, log, replaceTemplateVariables, discordTimestamp, configColor } from '../utilities.js';
 import { PickNextWriter, NextTurn, skipActiveTurn, postStoryThreadActivity } from './_turn.js';
-import { notifyTurnWriter } from './_writerNotice.js';
+import { notifyTurnWriter, notifyTurnClosed } from './_writerNotice.js';
 import { getActiveThreadId } from '../storybot.js';
 import { updateStoryStatusMessage } from './_storyStatus.js';
 import { TURN_STATUS, WRITER_STATUS, ENTRY_STATUS, STORY_MODE } from '../constants.js';
@@ -224,6 +224,7 @@ export async function handleTurnActionConfirm(connection, interaction) {
         await interaction.editReply({ content: await getConfigValue(connection, 'txtWriteTurnEnded', guildId), components: [] });
         return;
       }
+      notifyTurnClosed(connection, interaction.guild, interaction.client, storyId, activeTurn.discord_user_id, activeTurn.thread_id, ended.threadDeleteAt, { actorId: interaction.user.id });
       const nextWriterId = await PickNextWriter(connection, storyId);
       if (nextWriterId) {
         const turnResult = await NextTurn(connection, interaction, nextWriterId);
@@ -246,6 +247,7 @@ export async function handleTurnActionConfirm(connection, interaction) {
         await interaction.editReply({ content: await getConfigValue(connection, 'txtWriteTurnEnded', guildId), components: [] });
         return;
       }
+      notifyTurnClosed(connection, interaction.guild, interaction.client, storyId, activeTurn.discord_user_id, activeTurn.thread_id, ended.threadDeleteAt, { actorId: interaction.user.id });
       await connection.execute(`UPDATE story SET next_writer_id = ? WHERE story_id = ?`, [prevWriter.story_writer_id, storyId]);
       const nextWriterId = await PickNextWriter(connection, storyId);
       if (nextWriterId) {

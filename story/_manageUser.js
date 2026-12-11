@@ -1,6 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags } from 'discord.js';
 import { getConfigValue, sanitizeModalInput, log, replaceTemplateVariables, resolveStoryId, replyActionFailed } from '../utilities.js';
 import { PickNextWriter, NextTurn, postStoryThreadActivity, endTurnGuarded, endTurnThread, departWriter } from './_turn.js';
+import { notifyTurnClosed } from './_writerNotice.js';
 import { updateStoryStatusMessage } from './_storyStatus.js';
 import { buildWriterPanel } from './_writerPanel.js';
 import { finalMessage } from './_metadataModals.js';
@@ -288,9 +289,10 @@ async function handleManageUserConfirm(connection, interaction) {
         if (!ended) {
           log(`handleManageUserConfirm: pause — turn ${activeTurnId} already ended (race), skipping thread cleanup/advance`, { show: true, guildName: interaction?.guild?.name });
         } else {
-          if (activeTurnThreadId) {
-            await endTurnThread(connection, interaction.guild, activeTurnThreadId, targetUserId, guildId);
-          }
+          const threadDeleteAt = activeTurnThreadId
+            ? await endTurnThread(connection, interaction.guild, activeTurnThreadId, targetUserId, guildId)
+            : null;
+          await notifyTurnClosed(connection, interaction.guild, interaction.client, storyId, targetUserId, activeTurnThreadId, threadDeleteAt, { actorId: interaction.user.id });
           try {
             const nextWriterId = await PickNextWriter(connection, storyId);
             if (nextWriterId) {
@@ -335,7 +337,7 @@ async function handleManageUserConfirm(connection, interaction) {
 
     } else if (action === 'remove') {
       log(`handleManageUserConfirm: removing writer ${writerId} isActiveTurn=${isActiveTurn} isLastWriter=${isLastWriter}`, { show: false, guildName: interaction?.guild?.name });
-      const { isLastWriter: closedStory } = await departWriter(connection, interaction, storyId, writerId, targetUserId);
+      const { isLastWriter: closedStory } = await departWriter(connection, interaction, storyId, writerId, targetUserId, { notifyWriter: true });
       if (closedStory) {
         log(`handleManageUserConfirm: story ${storyId} auto-closed — last writer removed`, { show: true, guildName: interaction?.guild?.name });
       }
