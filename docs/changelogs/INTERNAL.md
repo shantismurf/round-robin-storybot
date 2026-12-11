@@ -26,8 +26,14 @@ the thing you will search for later is the old name.
 
 ## Unreleased
 
-The turn sync entries below are proposed as 3.15.0 (MINOR), awaiting LeeAnn's OK on the number.
-See docs/plans/PLAN-turn-sync-on-mode-change.md.
+Nothing yet.
+
+---
+
+## 3.15.0 — 2026-12-11
+
+Turn sync on story mode change (PR #117). MINOR, approved by LeeAnn 2026-12-11. See
+docs/plans/PLAN-turn-sync-on-mode-change.md.
 
 ### Added
 - **A story mode change reaches the running turn** (`applyModeChange`, new `story/_turnRetime.js`).
@@ -40,7 +46,13 @@ See docs/plans/PLAN-turn-sync-on-mode-change.md.
 - **Turn start log lines at production level:** `Turn started`, `Turn thread created`, the quick
   mode feed announcement, and `Writer notified of turn by DM / feed mention`. A successful turn
   start used to log nothing outside test mode.
-- Config keys `txtTurnThreadModeChanged`, `txtTurnModeChanged`, `txtModeChangedSlowInstructions`,
+- **Unsaved changes prompt before Resume or Reopen** on `/story manage`. Both act on the saved
+  settings and notify the writer at once, so a staged mode change would land after the notices.
+  With unsaved changes the panel shows `txtManageUnsavedBeforeAction` with Save and [action]
+  (saves, then acts), [action] Without Saving, and Cancel. Pause goes ahead, since it notifies
+  nobody (`runImmediateStatusAction`, `buildUnsavedBeforeActionPrompt` in `story/manage.js`).
+- Config keys `txtManageUnsavedBeforeAction`, `btnManageSaveAndAction`, `btnManageActionWithoutSaving`,
+  `txtTurnThreadModeChanged`, `txtTurnModeChanged`, `txtModeChangedSlowInstructions`,
   `txtModeChangedNormalInstructions`, `txtModeChangedQuickInstructions`,
   `txtQuickModeWelcomeSwitched`, `txtFinalizeQuickMode`.
 
@@ -71,6 +83,13 @@ See docs/plans/PLAN-turn-sync-on-mode-change.md.
 - **Finalize still worked after a switch to Quick.** It now refuses with `txtFinalizeQuickMode`.
 - A quick entry confirmed on a turn that switched to Quick mid-turn now closes the leftover turn
   thread (`confirmEntry` calls `endTurnThread`).
+
+
+### Also in this release
+Landed on main after 3.14.0 under Unreleased, with no bump of their own (cleanup.js and FFF
+prompt fixes, PRs #113 to #116).
+
+#### Fixed
 - `node helper/cleanup.js` failed unless it was run from the project root: `sync-config.js` looked
   for `./db/config_files` relative to the working directory. The config and prompt file folders
   are now resolved from the scripts' own location (`sync-config.js`, `sync-prompts.js`).
@@ -93,7 +112,7 @@ See docs/plans/PLAN-turn-sync-on-mode-change.md.
     masterlist.
   - #254 typo Horzion Line fixed to Horizon Line.
 
-### Changed
+#### Changed
 - **`prompt_library.source_number` is text** (migration 030), so FFF's specials keep their own
   label: 50(1), 100.3. The old row 100 is relabelled 100.5. The sync takes numbers as text
   (`1`, `50(1)`, `100.3`), the fetch parser keeps the suffix, a special counts as new even when
@@ -109,7 +128,7 @@ See docs/plans/PLAN-turn-sync-on-mode-change.md.
   and each server's own cfg settings are never touched. A plain run is now a dry run that lists
   what it would delete; `--apply` deletes. It refuses to run if no config file entries are found.
 
-### Removed
+#### Removed
 - `ORPHAN_KEYS` in `helper/cleanup.js` and `findKeysInConfigFiles()` in `sync-config.js`: the
   hand-kept list is replaced by the sync's own orphan check, and the safety check guarded that
   list only.

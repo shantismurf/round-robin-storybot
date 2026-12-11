@@ -200,7 +200,8 @@ export async function applyResumeActions(connection, interaction, state) {
 export async function handleTogglePauseResume(connection, interaction, state) {
   const newStatus = state.targetStatus === STORY_STATUS.ACTIVE ? STORY_STATUS.PAUSED : STORY_STATUS.ACTIVE;
   log(`handleTogglePauseResume entry storyId=${state.storyId} ${state.targetStatus}→${newStatus} user=${interaction.user.username}`, { show: true, guildName: interaction?.guild?.name });
-  await interaction.deferUpdate();
+  // Already deferred when it runs right after Save (the unsaved-changes prompt's Save and ... button).
+  if (!interaction.deferred && !interaction.replied) await interaction.deferUpdate();
 
   await connection.execute(`UPDATE story SET story_status = ? WHERE story_id = ?`, [newStatus, state.storyId]);
 
@@ -219,7 +220,8 @@ export async function handleTogglePauseResume(connection, interaction, state) {
 
 export async function handleReopenStory(connection, interaction, state) {
   log(`handleReopenStory entry storyId=${state.storyId} user=${interaction.user.username}`, { show: true, guildName: interaction?.guild?.name });
-  await interaction.deferUpdate();
+  // Already deferred when it runs right after Save (the unsaved-changes prompt's Save and ... button).
+  if (!interaction.deferred && !interaction.replied) await interaction.deferUpdate();
   const guildId = state.guildId;
 
   try {

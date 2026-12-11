@@ -124,8 +124,10 @@ export async function handleManageSave(connection, interaction, state) {
       })}`;
     }
     await state.originalInteraction.editReply(finalMessage(confirmation));
+    return true;
   } catch (error) {
     log(`handleManageSave failed for storyId=${state.storyId}: ${error?.stack ?? error}`, { show: true, guildName: state.guildName });
     await state.originalInteraction.editReply(finalMessage(await getConfigValue(connection, 'errProcessingRequest', guildId)));
+    return false;
   }
 }

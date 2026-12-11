@@ -1,6 +1,6 @@
 # Turn sync on story mode change
 
-Status: Built on branch `claude/project-thread-qj253h`, PR open, awaiting LeeAnn's review and merge. Version number awaiting approval.
+Status: Built, PR #117 open, awaiting LeeAnn's merge. Version 3.15.0 approved 2026-12-11.
 Created: 2026-12-09
 Last Updated: 2026-12-11
 
@@ -98,9 +98,24 @@ reach Hub #logs, so check the Coolify log after Redeploy.
 **File sizes.** `_turn.js` 779 to about 650. New `_turnThread.js` (~190) and `_turnRetime.js`
 (~170), one job each. `_writeFinalize.js` gains about 10 lines. `_manageTurnActions.js` ~585.
 
-## Decided at build (LeeAnn to confirm)
+## Decided at build (LeeAnn approved 2026-12-11)
 
 - Out of Slow the deadline is now plus the turn length (same as Resume).
 - Extend is disabled on slow mode stories.
 - Extend's reminder fix is folded in (free with `scheduleTurnJobs`).
 - `txtModeSlow` keeps its emoji, so "🔵 Slow" shows in the notices while Normal and Quick have none.
+
+## Unsaved changes before Resume or Reopen (added 2026-12-11)
+
+Resume and Reopen act on the saved settings and notify the writer immediately, so a mode change
+staged but not saved landed after the notices (LeeAnn's catch). With unsaved changes, clicking
+either one replaces the panel with `txtManageUnsavedBeforeAction`:
+"⚠️ **You have unsaved changes.** [action] uses the saved settings, so save first if you want your
+changes in place before resuming the story." Buttons: `btnManageSaveAndAction` "Save and [action]",
+`btnManageActionWithoutSaving` "[action] Without Saving", and Cancel (`btnCancel`). Pause is not
+held. Close already has its own confirm.
+
+## Follow-up noted, not in this PR
+
+Admin Skip, Reassign and story Close end a turn and close its thread with no notice to the
+writer. Proposed: a writer notice through `notifyTurnWriter`.

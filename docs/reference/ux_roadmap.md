@@ -262,7 +262,12 @@ stay hidden until the Hub owner approves them.
    Quick -> Normal/Slow: turn thread opened with the welcome post
    Every switch: txtTurnThreadModeChanged in the turn thread (story thread when there is none
    or it was just opened), txtTurnModeChanged to the writer, status post refreshed.
-   Paused story: jobs wait for Resume, no deadline shown in the notices.)
+   Paused story: jobs wait for Resume, no deadline shown in the notices.
+
+ Unsaved changes + Resume or Reopen on /story manage (3.15.0): the panel is replaced by
+   txtManageUnsavedBeforeAction with [Save and <action>] [<action> Without Saving] [Cancel].
+   Save and <action> runs Save (panel closes with its confirmation), then the action.
+   Pause is not held, since it notifies nobody.)
 ```
 
 ### `/mystory` Command Flows
