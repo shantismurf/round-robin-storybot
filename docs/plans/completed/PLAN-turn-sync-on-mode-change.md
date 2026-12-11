@@ -1,6 +1,6 @@
 # Turn sync on story mode change
 
-Status: Built, PR #117 open, awaiting LeeAnn's merge. Version 3.15.0 approved 2026-12-11.
+Status: Merged 2026-12-11 as 3.15.0 (PR #117), awaiting Coolify Redeploy.
 Created: 2026-12-09
 Last Updated: 2026-12-11
 

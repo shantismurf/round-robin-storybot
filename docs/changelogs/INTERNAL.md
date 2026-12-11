@@ -33,7 +33,7 @@ Nothing yet.
 ## 3.15.0 — 2026-12-11
 
 Turn sync on story mode change (PR #117). MINOR, approved by LeeAnn 2026-12-11. See
-docs/plans/PLAN-turn-sync-on-mode-change.md.
+docs/plans/completed/PLAN-turn-sync-on-mode-change.md.
 
 ### Added
 - **A story mode change reaches the running turn** (`applyModeChange`, new `story/_turnRetime.js`).
