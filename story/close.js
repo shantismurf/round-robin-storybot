@@ -1,10 +1,11 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from 'discord.js';
 import { getConfigValue, log, replaceTemplateVariables, resolveStoryId, checkIsAdmin, checkIsCreator } from '../utilities.js';
 import { endTurnThread, closeStoryInternals } from './_turn.js';
+import { notifyTurnClosed } from './_writerNotice.js';
 import { postStoryFeedClosedAnnouncement } from '../announcements.js';
 import { generateStoryExport } from './export.js';
 import { getActiveThreadId } from '../storybot.js';
-import { STORY_STATUS, WRITER_STATUS, ENTRY_STATUS, TURN_STATUS, STORY_MODE } from '../constants.js';
+import { STORY_STATUS, WRITER_STATUS, ENTRY_STATUS, TURN_STATUS } from '../constants.js';
 import { buildCloseExportRow, EXPORT_ROW_CONFIG_KEYS, handleEntriesTextExportButton } from './_exportText.js';
 import { turnNumberSubquery, entryOrderSort } from './_entryOrder.js';
 import { sumStoredWords } from './_entryContent.js';
@@ -177,8 +178,13 @@ export async function handleCloseConfirm(connection, interaction) {
 
     // Clean up the active writer's turn thread now that the reply has been
     // sent — this may delete the thread the interaction was issued from.
-    if (activeTurn && story.mode !== STORY_MODE.QUICK) {
-      await endTurnThread(connection, interaction.guild, activeTurn.thread_id, activeTurn.discord_user_id, guildId);
+    // Any turn thread, not only normal/slow mode: a turn that switched to Quick mid-turn keeps
+    // its thread until the turn ends.
+    if (activeTurn) {
+      const threadDeleteAt = activeTurn.thread_id
+        ? await endTurnThread(connection, interaction.guild, activeTurn.thread_id, activeTurn.discord_user_id, guildId)
+        : null;
+      await notifyTurnClosed(connection, interaction.guild, interaction.client, storyId, activeTurn.discord_user_id, activeTurn.thread_id, threadDeleteAt, { actorId: interaction.user.id });
     }
 
   } catch (error) {

@@ -55,7 +55,7 @@
 - **Roadmap-Driven:** Check `docs/reference/config_roadmap.md` before creating keys. Update the roadmap as needed.
 - **Naming Convention:** `[type][Location][Purpose][Name]` (e.g., `btnStoryAddPanelCreate`).
   - `lbl`: Labels | `txt`: Content/Titles | `btn`: Buttons | `cfg`: System values.
-- **Token Substitution:** Always use `replaceTemplateVariables(template, keyValueMap)` — never inline `.replace()` on config strings. Wrap optional text in `{?text with [token]?}` markers (no spaces inside markers); the block is stripped if any `[token]` inside it is missing from the map.
+- **Token Substitution:** Always use `replaceTemplateVariables(template, keyValueMap)` — never inline `.replace()` on config strings. Wrap optional text in `{?text with [token]?}` markers (no spaces inside markers); the block is stripped if any `[token]` inside it is missing from the map. A block ends at `?}`. Inside a block, `[[text]]` prints as a literal `[text]`, e.g. link text `[[Click here]]([link])`.
 - **Discord Timestamps:** Always use Discord rendered timestamps for user-facing text, when they will render properly, using the `discordTimestamp (input, form)` utility.
 
 ## Logging Rules

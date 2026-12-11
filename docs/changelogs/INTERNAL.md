@@ -26,7 +26,84 @@ the thing you will search for later is the old name.
 
 ## Unreleased
 
+Nothing yet.
+
+---
+
+## 3.15.0 — 2026-12-11
+
+Turn sync on story mode change (PR #117). MINOR, approved by LeeAnn 2026-12-11. See
+docs/plans/PLAN-turn-sync-on-mode-change.md.
+
+### Added
+- **A story mode change reaches the running turn** (`applyModeChange`, new `story/_turnRetime.js`).
+  Moving to or from Slow resets the deadline (none in Slow, now + turn length out of it). Normal
+  to Quick and back keeps it. Timer jobs are rescheduled for the new mode, the turn thread's
+  welcome post is edited in place, a switch out of Quick opens a turn thread, and the turn thread
+  (or story thread) and the writer get `txtTurnThreadModeChanged` / `txtTurnModeChanged`.
+- **`turn.welcome_message_id`** (migration 031): the welcome post's id, so it can be edited.
+  NULL for quick turns and turns started before this release, which fall back to the notice.
+- **Turn start log lines at production level:** `Turn started`, `Turn thread created`, the quick
+  mode feed announcement, and `Writer notified of turn by DM / feed mention`. A successful turn
+  start used to log nothing outside test mode.
+- **Unsaved changes prompt before Resume or Reopen** on `/story manage`. Both act on the saved
+  settings and notify the writer at once, so a staged mode change would land after the notices.
+  With unsaved changes the panel shows `txtManageUnsavedBeforeAction` with Save and [action]
+  (saves, then acts), [action] Without Saving, and Cancel. Pause goes ahead, since it notifies
+  nobody (`runImmediateStatusAction`, `buildUnsavedBeforeActionPrompt` in `story/manage.js`).
+- **Writer notice when someone else closes their turn** (`notifyTurnClosed` in
+  `story/_writerNotice.js`): admin Skip, Reassign, writer pause or removal, and story Close.
+  `txtTurnClosed`, whose optional block adds the thread link and delete time when the thread
+  was kept 24 hours for a draft. No notice when the writer did it themselves.
+  `endTurnThread` now returns the scheduled delete time (or null), and `skipActiveTurn` returns
+  `{ threadDeleteAt }`. Writers removed by the departed-member sweep get no notice.
+- **`replaceTemplateVariables`: doubled brackets inside a `{?...?}` block are literal**, so a
+  markdown link can sit in optional text: `{? [[Click here]]([turn_thread_link])?}` prints
+  `[Click here](...)` when kept and doesn't count as a missing token. Outside a block `[[...]]`
+  is unchanged (help text shows `[[break]]` as-is). Documented in CLAUDE.md and CONTRIBUTING.md.
+- **`replaceTemplateVariables`: a `{?...?}` block ends at the first `?}`**, so a plain question
+  mark inside one works. It used to stop at any `?`, leaving such a block's markers printed
+  literally. No existing config block changes (checked every config file against both patterns).
+- Config keys `txtTurnClosed`, `txtManageUnsavedBeforeAction`, `btnManageSaveAndAction`, `btnManageActionWithoutSaving`,
+  `txtTurnThreadModeChanged`, `txtTurnModeChanged`, `txtModeChangedSlowInstructions`,
+  `txtModeChangedNormalInstructions`, `txtModeChangedQuickInstructions`,
+  `txtQuickModeWelcomeSwitched`, `txtFinalizeQuickMode`.
+
+### Changed
+- **One home for a turn's timer jobs** (`scheduleTurnJobs`), used by NextTurn, Resume, Extend and
+  a mode change. The reminder is placed the same distance before the deadline, so Extend now
+  moves the reminder as well as the timeout.
+- **Turn thread code moved to `story/_turnThread.js`**: `buildWelcomePost`, `postWelcomeMessage`,
+  `openTurnThread`, `refreshWelcomePost`, `loadActiveTurnContext`. `story/_turn.js` drops from
+  779 to about 650 lines.
+- **Resume re-times the turn from the saved mode and turn length**, not the manage panel's state,
+  which could hold an unsaved staged change. It also refreshes the welcome post's deadline, and
+  Extend does too.
+- **Extend is disabled on slow mode stories.** It gave a slow turn a deadline and a timeout.
+- Help: `txtHelp5WhatEdit` (Story Mode line) and `txtHelp5AdminControls` (Extend line) say how a
+  mode change and Extend behave.
+
+### Removed
+- `NextTurn`'s `dmMessage` return value. `StoryJoin` appended it to the joiner's confirmation,
+  which showed hard-coded English ("Normal mode thread created and notification sent") to
+  users. The same facts are now production log lines.
+
 ### Fixed
+- **Switching a story to Slow left the turn's timeout running**, so the "slow" turn still timed
+  out at its old deadline, and the status post kept showing the end time.
+- **Switching out of Slow left the turn with no deadline**, so it never timed out.
+- **Switching out of Quick stranded the writer** (no turn thread, `/story write` refused).
+- **Finalize still worked after a switch to Quick.** It now refuses with `txtFinalizeQuickMode`.
+- A quick entry confirmed on a turn that switched to Quick mid-turn now closes the leftover turn
+  thread (`confirmEntry` calls `endTurnThread`). Story Close (`close.js`, `_manageClose.js`) now
+  cleans up any turn thread, not only on normal and slow stories, for the same reason.
+
+
+### Also in this release
+Landed on main after 3.14.0 under Unreleased, with no bump of their own (cleanup.js and FFF
+prompt fixes, PRs #113 to #116).
+
+#### Fixed
 - `node helper/cleanup.js` failed unless it was run from the project root: `sync-config.js` looked
   for `./db/config_files` relative to the working directory. The config and prompt file folders
   are now resolved from the scripts' own location (`sync-config.js`, `sync-prompts.js`).
@@ -49,7 +126,7 @@ the thing you will search for later is the old name.
     masterlist.
   - #254 typo Horzion Line fixed to Horizon Line.
 
-### Changed
+#### Changed
 - **`prompt_library.source_number` is text** (migration 030), so FFF's specials keep their own
   label: 50(1), 100.3. The old row 100 is relabelled 100.5. The sync takes numbers as text
   (`1`, `50(1)`, `100.3`), the fetch parser keeps the suffix, a special counts as new even when
@@ -65,7 +142,7 @@ the thing you will search for later is the old name.
   and each server's own cfg settings are never touched. A plain run is now a dry run that lists
   what it would delete; `--apply` deletes. It refuses to run if no config file entries are found.
 
-### Removed
+#### Removed
 - `ORPHAN_KEYS` in `helper/cleanup.js` and `findKeysInConfigFiles()` in `sync-config.js`: the
   hand-kept list is replaced by the sync's own orphan check, and the safety check guarded that
   list only.

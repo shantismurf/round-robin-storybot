@@ -169,6 +169,56 @@ function buildManageMessage(cfg, state, activeTurn = null) {
   return { components: [container], flags: MessageFlags.IsComponentsV2 };
 }
 
+// The panel's immediate status buttons. Reopen and Pause/Resume are not staged behind Save:
+// decided 2026-08-22, the toggle used to only flip state.targetStatus and defer the real UPDATE
+// to Save, so a Pause could silently never take effect if the panel timed out or was dismissed
+// first. handleTogglePauseResume mirrors handleReopenStory's shape.
+async function runImmediateStatusAction(connection, interaction, state, userId, action, { redraw = true } = {}) {
+  try {
+    if (action === 'reopen') {
+      const { reopenMsg } = await handleReopenStory(connection, interaction, state);
+      state.originalInteraction = interaction;
+      if (redraw) {
+        pendingManageData.set(userId, state);
+        await state.originalInteraction.editReply(buildManageMessage(state.cfg, state, null));
+      }
+      await interaction.followUp({ content: reopenMsg, flags: MessageFlags.Ephemeral });
+    } else {
+      await handleTogglePauseResume(connection, interaction, state);
+      state.originalInteraction = interaction;
+      if (redraw) {
+        pendingManageData.set(userId, state);
+        await state.originalInteraction.editReply(buildManageMessage(state.cfg, state, state.activeTurn));
+      }
+    }
+  } catch (err) {
+    log(`runImmediateStatusAction failed: ${action} on story ${state.storyId}: ${err?.stack ?? err}`, { show: true, guildName: interaction?.guild?.name });
+    await interaction.followUp({ content: await getConfigValue(connection, 'errProcessingRequest', interaction.guild.id), flags: MessageFlags.Ephemeral });
+  }
+}
+
+// Shown in place of the panel when Resume or Reopen is clicked with unsaved changes. Stays
+// Components V2 like the Close confirm, since the panel message carries that flag for good.
+function buildUnsavedBeforeActionPrompt(cfg, action) {
+  const actionLabel = action === 'reopen' ? cfg.txtReopenStory : cfg.txtResume;
+  const text = replaceTemplateVariables(cfg.txtManageUnsavedBeforeAction, { action: actionLabel });
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`story_manage_unsaved_save_${action}`)
+      .setLabel(replaceTemplateVariables(cfg.btnManageSaveAndAction, { action: actionLabel }))
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId(`story_manage_unsaved_skip_${action}`)
+      .setLabel(replaceTemplateVariables(cfg.btnManageActionWithoutSaving, { action: actionLabel }))
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId(`story_manage_unsaved_cancel_${action}`)
+      .setLabel(cfg.btnCancel)
+      .setStyle(ButtonStyle.Secondary),
+  );
+  return finalMessage(text, [row]);
+}
+
 async function handleManage(connection, interaction, alreadyDeferred = false) {
   log(`handleManage: entry user=${interaction.user.username} alreadyDeferred=${alreadyDeferred}`, { show: false, guildName: interaction?.guild?.name });
   if (!alreadyDeferred) await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -236,6 +286,7 @@ async function handleManage(connection, interaction, alreadyDeferred = false) {
       'txtManageEmbedTitleMetadata',
       'txtGroundRulesChangedNotice', 'txtGroundRulesChangedNoticeNone',
       'txtManageTurnLengthLiveTurnNote',
+      'txtManageUnsavedBeforeAction', 'btnManageSaveAndAction', 'btnManageActionWithoutSaving',
     ], guildId);
 
     Object.assign(cfg, extraCfg);
@@ -397,32 +448,37 @@ async function handleManageButton(connection, interaction) {
       state.originalInteraction = interaction;
       await state.originalInteraction.editReply(buildManageMessage(state.cfg, state, state.activeTurn));
 
-    } else if (customId === 'story_manage_reopen') {
-      try {
-        const { reopenMsg } = await handleReopenStory(connection, interaction, state);
+    } else if (customId === 'story_manage_reopen' || customId === 'story_manage_toggle_pauseresume') {
+      const action = customId === 'story_manage_reopen' ? 'reopen' : 'pauseresume';
+      // Resume and Reopen act on the SAVED settings and notify the writer straight away, so a
+      // mode change staged but not saved would land after the notices went out (LeeAnn,
+      // 2026-12-11). With unsaved changes, ask first. Pause notifies nobody, so it goes ahead.
+      const startsTurn = action === 'reopen' || state.targetStatus === STORY_STATUS.PAUSED;
+      if (startsTurn && isManageDirty(state)) {
+        log(`handleManageButton: ${action} held for unsaved changes on story ${state.storyId} (${state.title}), user ${interaction.user.username}`, { show: false, guildName: interaction?.guild?.name });
+        await interaction.deferUpdate();
         state.originalInteraction = interaction;
-        pendingManageData.set(userId, state);
-        await state.originalInteraction.editReply(buildManageMessage(state.cfg, state, null));
-        await interaction.followUp({ content: reopenMsg, flags: MessageFlags.Ephemeral });
-      } catch (err) {
-        await interaction.followUp({ content: await getConfigValue(connection, 'errProcessingRequest', interaction.guild.id), flags: MessageFlags.Ephemeral });
+        await state.originalInteraction.editReply(buildUnsavedBeforeActionPrompt(state.cfg, action));
+      } else {
+        await runImmediateStatusAction(connection, interaction, state, userId, action);
       }
 
-    } else if (customId === 'story_manage_toggle_pauseresume') {
-      // Immediate, not staged — matches Close/Reopen rather than the rest of this panel's
-      // edit-then-Save fields. Decided 2026-08-22: the toggle button used to only flip
-      // state.targetStatus and defer the real UPDATE + applyPauseActions/applyResumeActions to
-      // handleManageSave, same as every other field here — but that meant a Pause could silently
-      // never take effect (writers never notified, thread never locked) if the panel timed out or
-      // was dismissed before Save was clicked, for a toggle that's operationally meaningful the
-      // moment it's clicked. handleTogglePauseResume mirrors handleReopenStory's shape.
-      try {
-        await handleTogglePauseResume(connection, interaction, state);
+    } else if (customId.startsWith('story_manage_unsaved_')) {
+      const [, , , choice, action] = customId.split('_');
+      if (choice === 'cancel') {
+        await interaction.deferUpdate();
         state.originalInteraction = interaction;
-        pendingManageData.set(userId, state);
         await state.originalInteraction.editReply(buildManageMessage(state.cfg, state, state.activeTurn));
-      } catch (err) {
-        await interaction.followUp({ content: await getConfigValue(connection, 'errProcessingRequest', interaction.guild.id), flags: MessageFlags.Ephemeral });
+      } else if (choice === 'save') {
+        await interaction.deferUpdate();
+        state.originalInteraction = interaction;
+        log(`handleManageButton: save then ${action} on story ${state.storyId} (${state.title}), user ${interaction.user.username}`, { show: true, guildName: interaction?.guild?.name });
+        const saved = await handleManageSave(connection, interaction, state);
+        // Save closes the panel with its own confirmation, so the action runs without redrawing it.
+        if (saved) await runImmediateStatusAction(connection, interaction, state, userId, action, { redraw: false });
+      } else {
+        log(`handleManageButton: ${action} without saving on story ${state.storyId} (${state.title}), user ${interaction.user.username}`, { show: true, guildName: interaction?.guild?.name });
+        await runImmediateStatusAction(connection, interaction, state, userId, action);
       }
 
     } else if (customId === 'story_manage_open_titlesummary') {

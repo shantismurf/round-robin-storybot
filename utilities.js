@@ -604,13 +604,29 @@ export function trimTrailingEmoji(label) {
   return label;
 }
 
+/**
+ * Fills [token] placeholders in a config template from keyValueMap.
+ *
+ * Optional text goes in {?...?}: the block is dropped when any [token] inside it is still
+ * unfilled, and kept (markers removed) otherwise. A block ends at the first ?} so the text inside
+ * may hold plain question marks. It used to stop at any ?, which left such a block printing its
+ * markers literally.
+ *
+ * Literal square brackets inside an optional block, such as a markdown link's text, are written
+ * doubled: {? [[Click here]]([turn_thread_link])?}. Doubled brackets don't count as an unfilled
+ * token, and a kept block prints them single, so Discord shows a "Click here" link. Outside a
+ * {?...?} block doubled brackets are left exactly as written, since help text shows [[break]]
+ * and the export's [[turn ...]] delimiter to readers as-is (LeeAnn, 2026-12-11).
+ */
 export function replaceTemplateVariables(template, keyValueMap) {
   let result = template;
   for (const [key, value] of Object.entries(keyValueMap)) {
     result = result.replaceAll(`[${key}]`, value);
   }
-  result = result.replace(/\{\?([^?]*)\?\}/g, (_, inner) => {
-    return /\[[^\]]+\]/.test(inner) ? '' : inner;
+  result = result.replace(/\{\?([\s\S]*?)\?\}/g, (_, inner) => {
+    const withoutLiterals = inner.replace(/\[\[[^\[\]]*\]\]/g, '');
+    if (/\[[^\]]+\]/.test(withoutLiterals)) return '';
+    return inner.replace(/\[\[([^\[\]]*)\]\]/g, '[$1]');
   });
   return result;
 }

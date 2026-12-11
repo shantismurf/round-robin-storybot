@@ -98,6 +98,29 @@ describe('replaceTemplateVariables', () => {
     const result = replaceTemplateVariables('Base{? — [extra]?} text', { extra: 'more' });
     assert.equal(result, 'Base — more text');
   });
+  test('a doubled-bracket link inside a kept optional block prints single brackets', () => {
+    const result = replaceTemplateVariables('Closed.{? [[Click here]]([link]) by [when].?}', { link: 'https://x/1', when: 'soon' });
+    assert.equal(result, 'Closed. [Click here](https://x/1) by soon.');
+  });
+  test('a doubled-bracket link does not keep an optional block whose token is missing', () => {
+    const result = replaceTemplateVariables('Closed.{? [[Click here]]([link]) by [when].?}', { link: 'https://x/1' });
+    assert.equal(result, 'Closed.');
+  });
+  test('a question mark inside an optional block is plain text', () => {
+    assert.equal(replaceTemplateVariables('Done.{? Keep it? See [link].?}', { link: 'here' }), 'Done. Keep it? See here.');
+    assert.equal(replaceTemplateVariables('Done.{? Keep it? See [link].?}', {}), 'Done.');
+  });
+  test('two optional blocks in one template are handled separately', () => {
+    assert.equal(replaceTemplateVariables('A{? [x]?}B{? [y]?}C', { x: '1' }), 'A 1BC');
+  });
+  test('doubled brackets outside an optional block are left as written', () => {
+    const result = replaceTemplateVariables('Type [[break]] for a scene break in [title].', { title: 'Tale' });
+    assert.equal(result, 'Type [[break]] for a scene break in Tale.');
+  });
+  test('a [[token]] used as link text outside a block still fills normally', () => {
+    const result = replaceTemplateVariables('Welcome to [[story_title]]([link])', { story_title: 'Tale', link: 'https://x/2' });
+    assert.equal(result, 'Welcome to [Tale](https://x/2)');
+  });
 });
 
 describe('trimTrailingEmoji', () => {

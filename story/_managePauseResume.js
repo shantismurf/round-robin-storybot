@@ -1,5 +1,7 @@
 import { getConfigValue, log, replaceTemplateVariables, getTurnNumber, discordTimestamp } from '../utilities.js';
-import { PickNextWriter, NextTurn, turnEndTimeFunction, turnReminderOffsetMs } from './_turn.js';
+import { PickNextWriter, NextTurn, turnEndTimeFunction } from './_turn.js';
+import { loadActiveTurnContext, refreshWelcomePost } from './_turnThread.js';
+import { scheduleTurnJobs } from './_turnRetime.js';
 import { updateStoryStatusMessage } from './_storyStatus.js';
 import { isRestricted } from './_metadata.js';
 import { getActiveThreadId } from '../storybot.js';
@@ -74,15 +76,8 @@ export async function applyPauseActions(connection, interaction, state) {
 }
 
 export async function applyResumeActions(connection, interaction, state) {
-  const [activeTurnRows] = await connection.execute(
-    `SELECT t.turn_id, t.thread_id, sw.discord_user_id, sw.discord_display_name, sw.notification_prefs,
-            s.story_thread_id, s.restricted_thread_id, s.rating, s.title
-     FROM turn t
-     JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
-     JOIN story s ON s.story_id = sw.story_id
-     WHERE sw.story_id = ? AND t.turn_status = ?`,
-    [state.storyId, TURN_STATUS.ACTIVE]
-  );
+  const liveTurn = await loadActiveTurnContext(connection, state.storyId, TURN_STATUS.ACTIVE);
+  const activeTurnRows = liveTurn ? [liveTurn] : [];
 
   try {
     const [storyInfo] = await connection.execute(
@@ -124,41 +119,24 @@ export async function applyResumeActions(connection, interaction, state) {
   }
 
   const activeTurn = activeTurnRows[0];
-  const isSlowMode = state.storyMode === STORY_MODE.SLOW;
-
-  await connection.execute(
-    `UPDATE job SET job_status = ? WHERE turn_id = ? AND job_status = ?`,
-    [JOB_STATUS.CANCELLED, activeTurn.turn_id, JOB_STATUS.PENDING]
-  );
+  // Mode and turn length come from the saved story, not the manage panel's state, which can hold
+  // a staged mode change that hasn't been saved yet.
+  const isSlowMode = activeTurn.mode === STORY_MODE.SLOW;
 
   let newTurnEndsAt = null;
   let newEndTimestamp = null;
-
   if (!isSlowMode) {
-    newTurnEndsAt = turnEndTimeFunction(state.turnLength);
+    newTurnEndsAt = turnEndTimeFunction(activeTurn.turn_length_hours);
     await connection.execute(
       `UPDATE turn SET turn_ends_at = ? WHERE turn_id = ?`,
       [newTurnEndsAt, activeTurn.turn_id]
     );
-    await connection.execute(
-      `INSERT INTO job (job_type, payload, run_at, job_status, turn_id) VALUES (?, ?, ?, ?, ?)`,
-      ['turnTimeout', JSON.stringify({ turnId: activeTurn.turn_id, storyId: state.storyId, guildId: state.guildId }), newTurnEndsAt, JOB_STATUS.PENDING, activeTurn.turn_id]
-    );
-    if (state.timeoutReminder > 0) {
-      const reminderTime = new Date(Date.now() + turnReminderOffsetMs(state.turnLength, state.timeoutReminder, false));
-      await connection.execute(
-        `INSERT INTO job (job_type, payload, run_at, job_status, turn_id) VALUES (?, ?, ?, ?, ?)`,
-        ['turnReminder', JSON.stringify({ turnId: activeTurn.turn_id, storyId: state.storyId, guildId: state.guildId, writerUserId: activeTurn.discord_user_id }), reminderTime, JOB_STATUS.PENDING, activeTurn.turn_id]
-      );
-    }
     newEndTimestamp = discordTimestamp(newTurnEndsAt.getTime(), 'F');
-  } else if (state.timeoutReminder > 0) {
-    const reminderTime = new Date(Date.now() + turnReminderOffsetMs(state.turnLength, state.timeoutReminder, true));
-    await connection.execute(
-      `INSERT INTO job (job_type, payload, run_at, job_status, turn_id) VALUES (?, ?, ?, ?, ?)`,
-      ['turnSlowReminder', JSON.stringify({ turnId: activeTurn.turn_id, storyId: state.storyId, guildId: state.guildId, writerUserId: activeTurn.discord_user_id, reminderHours: state.timeoutReminder }), reminderTime, JOB_STATUS.PENDING, activeTurn.turn_id]
-    );
   }
+  activeTurn.turn_ends_at = newTurnEndsAt;
+  // Cancels the jobs left from before the pause and schedules the mode's own (story/_turnRetime.js).
+  await scheduleTurnJobs(connection, activeTurn, newTurnEndsAt);
+  await refreshWelcomePost(connection, interaction.guild, activeTurn);
 
   if (activeTurn.thread_id) {
     try {
@@ -192,7 +170,7 @@ export async function applyResumeActions(connection, interaction, state) {
     const template = await getConfigValue(connection, 'txtStoryThreadResumed', state.guildId);
     const tokens = { writer_name: activeTurn.discord_display_name };
     if (!isSlowMode) tokens.turn_end_time = newEndTimestamp;
-    if (state.storyMode === STORY_MODE.QUICK) tokens.story_id = state.guildStoryId;
+    if (activeTurn.mode === STORY_MODE.QUICK) tokens.story_id = state.guildStoryId;
     await postStoryThreadActivity(connection, interaction.guild, state.storyId, replaceTemplateVariables(template, tokens));
     log(`applyResumeActions: story thread resume line posted for story ${state.storyId} (${state.title}), writer ${activeTurn.discord_display_name}, mode=${state.storyMode}`, { show: false, guildName: interaction?.guild?.name });
   } catch (err) {
@@ -222,7 +200,8 @@ export async function applyResumeActions(connection, interaction, state) {
 export async function handleTogglePauseResume(connection, interaction, state) {
   const newStatus = state.targetStatus === STORY_STATUS.ACTIVE ? STORY_STATUS.PAUSED : STORY_STATUS.ACTIVE;
   log(`handleTogglePauseResume entry storyId=${state.storyId} ${state.targetStatus}→${newStatus} user=${interaction.user.username}`, { show: true, guildName: interaction?.guild?.name });
-  await interaction.deferUpdate();
+  // Already deferred when it runs right after Save (the unsaved-changes prompt's Save and ... button).
+  if (!interaction.deferred && !interaction.replied) await interaction.deferUpdate();
 
   await connection.execute(`UPDATE story SET story_status = ? WHERE story_id = ?`, [newStatus, state.storyId]);
 
@@ -241,7 +220,8 @@ export async function handleTogglePauseResume(connection, interaction, state) {
 
 export async function handleReopenStory(connection, interaction, state) {
   log(`handleReopenStory entry storyId=${state.storyId} user=${interaction.user.username}`, { show: true, guildName: interaction?.guild?.name });
-  await interaction.deferUpdate();
+  // Already deferred when it runs right after Save (the unsaved-changes prompt's Save and ... button).
+  if (!interaction.deferred && !interaction.replied) await interaction.deferUpdate();
   const guildId = state.guildId;
 
   try {

@@ -19,11 +19,12 @@
 
 import { getConfigValue, log, replaceTemplateVariables } from '../utilities.js';
 import { endTurnThread, closeStoryInternals } from './_turn.js';
+import { notifyTurnClosed } from './_writerNotice.js';
 import { postStoryFeedClosedAnnouncement } from '../announcements.js';
 import { getActiveThreadId } from '../storybot.js';
 import { getStoryStats } from './close.js';
 import { finalMessage } from './_metadataModals.js';
-import { STORY_STATUS, TURN_STATUS, STORY_MODE } from '../constants.js';
+import { STORY_STATUS, TURN_STATUS } from '../constants.js';
 import { buildCloseExportRow, EXPORT_ROW_CONFIG_KEYS } from './_exportText.js';
 
 export async function handleManageCloseConfirm(connection, interaction, state) {
@@ -104,8 +105,13 @@ export async function handleManageCloseConfirm(connection, interaction, state) {
 
     // Clean up the active writer's turn thread now that the reply has been sent — this may
     // delete the thread the interaction was issued from.
-    if (activeTurn && story.mode !== STORY_MODE.QUICK) {
-      await endTurnThread(connection, interaction.guild, activeTurn.thread_id, activeTurn.discord_user_id, guildId);
+    // Any turn thread, not only normal/slow mode: a turn that switched to Quick mid-turn keeps
+    // its thread until the turn ends.
+    if (activeTurn) {
+      const threadDeleteAt = activeTurn.thread_id
+        ? await endTurnThread(connection, interaction.guild, activeTurn.thread_id, activeTurn.discord_user_id, guildId)
+        : null;
+      await notifyTurnClosed(connection, interaction.guild, interaction.client, storyId, activeTurn.discord_user_id, activeTurn.thread_id, threadDeleteAt, { actorId: interaction.user.id });
     }
 
   } catch (error) {
