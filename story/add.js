@@ -5,6 +5,7 @@ import { getMetaCfg, buildStoryPanel, buildPanelTabRow, buildMetadataModal, buil
 import { parseGroundRulesText, effectiveGroundRulesText } from './_groundRules.js';
 import { STORY_MODE } from '../constants.js';
 import { STORY_DEFAULTS } from './_storyDefaults.js';
+import { markBunnyUsed } from './_plotBunny.js';
 
 // Temporary storage for story add session state
 export const pendingStoryData = new Map();
@@ -30,8 +31,13 @@ async function getPreviousPenName(connection, userId) {
   } catch { return null; }
 }
 
-export async function handleAddStory(connection, interaction) {
-  log('handleAddStory() - initializing ephemeral story form', { show: false, guildName: interaction?.guild?.name });
+/**
+ * Opens the /story add panel. `prefill` comes from the /bunny panel's Start a story menu: the
+ * bunny's idea and link go in the Summary, and its id rides in the session state so Create can
+ * take it off the list once the story exists.
+ */
+export async function handleAddStory(connection, interaction, prefill = null) {
+  log(`handleAddStory() - initializing ephemeral story form${prefill?.bunnyId ? ` from plot bunny ${prefill.bunnyId}` : ''}`, { show: false, guildName: interaction?.guild?.name });
 
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -69,7 +75,8 @@ export async function handleAddStory(connection, interaction) {
       characters: '',
       dynamic: '',
       tags: '',
-      summary: '',
+      summary: prefill?.summary ?? '',
+      bunnyId: prefill?.bunnyId ?? null,
       sceneBreakDivider: '',
       activeGroup: 'storyinfo',
     };
@@ -452,6 +459,20 @@ export async function handleAddStoryButton(connection, interaction) {
   }
 }
 
+/**
+ * A story started from a plot bunny takes the bunny off the /bunny list. The story already
+ * exists by now, so a failure here is logged and the creator still gets their story.
+ */
+async function takeBunnyOffList(connection, interaction, bunnyId, storyId, storyTitle) {
+  try {
+    const changed = await markBunnyUsed(connection, interaction.guild.id, bunnyId, storyId);
+    if (changed) log(`Plot bunny ${bunnyId} became story "${storyTitle}" (${storyId}), created by ${interaction.user.username} (${interaction.user.id}), and left the list`, { show: true, guildName: interaction.guild.name });
+    else log(`Plot bunny ${bunnyId} was already off the list when story "${storyTitle}" (${storyId}) was created from it`, { show: true, guildName: interaction.guild.name });
+  } catch (error) {
+    log(`takeBunnyOffList failed for bunny ${bunnyId} story ${storyId}: ${error?.stack ?? error}`, { show: true, guildName: interaction.guild.name });
+  }
+}
+
 export async function handleCreateStorySubmit(connection, interaction, state) {
   if (!state.storyTitle) {
     await interaction.reply({
@@ -496,6 +517,7 @@ export async function handleCreateStorySubmit(connection, interaction, state) {
     pendingStoryData.delete(interaction.user.id);
 
     if (result.success) {
+      if (state.bunnyId) await takeBunnyOffList(connection, interaction, state.bunnyId, result.storyId, state.storyTitle);
       await interaction.editReply(finalMessage(result.message));
     } else {
       await interaction.editReply(finalMessage(result.error));

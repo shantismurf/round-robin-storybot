@@ -181,6 +181,28 @@ Commands are registered globally in production and are **guild-only** — all th
 nothing the bot does would work. Before 3.5.5 they were offered there and dead-ended on the
 guild guard. See `docs/plans/PLAN-dm-support.md`.
 
+### `/bunny` Plot Bunny Flow (3.16.0)
+
+```
+/bunny   (anyone, after setup)  → private panel, newest first, 8 per page
+  ## 🐰 Plot Bunnies + intro
+  1. idea (trimmed)  [Jump to message]   -# Added by <stored name> <date>
+  [Edit a bunny...]               own bunnies on this page (all of them for Story Admins)
+  [Start a story from a bunny...] every bunny on this page
+  [Add a Bunny] (blue)  [Prev] [Next]  -# Page x of y
+
+Add a Bunny → modal: The idea (≤900) + Message link (optional, this server only), one of the two required
+  → panel refreshes at page 1 with "Bunny saved!"
+Right-click a message → Apps → Save as plot bunny → same modal, link filled in
+  → the same private panel opens with "Bunny saved!"
+Edit a bunny... → same modal, filled in, plus a Delete? checkbox
+  ticked → confirm (Yes, Delete It / Cancel) → "That bunny has hopped away."
+  not ticked → saved → "Bunny updated."
+Start a story from a bunny... → the /story add panel opens with the idea and link in Summary
+  → Create → the story exists and the bunny leaves the list (plot_bunny.story_id set, row kept)
+  → closing the panel without creating leaves the bunny on the list
+```
+
 ### `/prompt` Command Flow
 
 ```

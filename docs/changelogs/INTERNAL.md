@@ -24,11 +24,35 @@ the thing you will search for later is the old name.
 
 ---
 
-## Unreleased
+## 3.16.0 — 2026-12-13
+
+Plot bunnies: a per-server list of story ideas. MINOR, approved by LeeAnn 2026-12-12. All
+wording approved 2026-12-13. See docs/plans/completed/PLAN-plot-bunnies.md.
+
+### Added
+- `/bunny` (commands/bunny.js): private panel listing the server's open plot bunnies (8 per
+  page), with Add a Bunny, an Edit select menu (own bunnies, or any for Story Admins) and a
+  Start a story select menu that opens the `/story add` panel with the bunny in the Summary.
+- "Save as plot bunny" message context menu (commands/bunnySave.js): prefills the message link,
+  then shows the panel with the new bunny.
+- story/_plotBunny.js: validation, permissions, data access and panel/modal builders.
+- Migration 032: `plot_bunny` table. A bunny leaves the list once its story is created
+  (`story_id` set, row kept). `added_by_name` keeps the adder's name if they leave.
+- db/config_files/config_bunny.sql (22 keys), generic `txtDeleteQuestionMark` and
+  `btnConfirmDelete` in config_system.sql, help keys `lblHelp3PlotBunnies`/`txtHelp3PlotBunnies`.
+- index.js routes message context menu commands.
 
 ### Changed
-- Help wording (no bump, LeeAnn's review of 3.15.0): `txtHelp5WhatEdit` Story Mode line and
+- `handleAddStory` takes an optional prefill (summary, bunnyId) and marks the bunny used after
+  the story is created.
+- Tag delete confirmation uses `btnConfirmDelete`.
+- `txtHelp7StoryCommands` lists `/bunny`.
+- Help wording (LeeAnn's review of 3.15.0): `txtHelp5WhatEdit` Story Mode line and
   `txtHelp5AdminControls` Extend line reworded.
+
+### Removed
+- `btnTagDeleteConfirm`: replaced by the generic `btnConfirmDelete` (one key per simple
+  phrase). Run `node helper/cleanup.js --apply` after deploy.
 
 ---
 

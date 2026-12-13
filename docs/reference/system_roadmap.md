@@ -20,6 +20,9 @@ For config string keys, see `config_roadmap.md`.
 | `deploy.js` | CLI deploy, run on every bot start: migrations, config sync, command registration, hub post sync (FAQ + privacy policy + gated broadcast) | ~125 |
 | `sync-prompts.js` | Prompt sync, run by `deploy.js` after config sync: `db/prompt_files/fff.json` and `storybot.json` into `prompt_library`, files win like `sync-config.js` (inserts missing, overwrites changed text/author/link/hidden/kind, reports table-only rows and leaves them alone). Matches on `source` + `source_number` (text, so FFF specials like `50(1)` and `100.3` keep their label). FFF kind from word count, ours from the file section. A failure is logged and startup carries on | `syncPrompts`, `buildPromptRows`, `diffPromptRows`, `kindFromWordCount`, `readPromptFiles` |
 | `commands/prompt.js` | `/prompt` (optional `type`: Short / Long / Dialog / FFF). Guild only, allowed past the setup gate in `index.js`. Public embed with a Try again button: the asker rerolls in place, anyone else gets a fresh prompt in a new message. Also routes the Hub approval buttons (`prompt_fff_*`) | — |
+| `commands/bunny.js` | `/bunny` (3.16.0): the private plot bunny panel and everything it routes — `bunny_add_<page>`, `bunny_page_<n>`, `bunny_delete_confirm_<id>_<page>`, `bunny_delete_cancel_<page>` (buttons), `bunny_edit_select_<page>` / `bunny_start_select_<page>` (selects), `bunny_add_modal_<page>`, `bunny_save_modal`, `bunny_edit_modal_<id>_<page>` (modals). Start a story calls `handleAddStory` with the bunny as `prefill`. Also exports `showSaveFromMessageModal` | ~175 |
+| `commands/bunnySave.js` | The **Save as plot bunny** message context-menu item (`ContextMenuCommandBuilder`, Message type, guild only). Opens the add modal with the message link filled in | ~15 |
+| `story/_plotBunny.js` | Plot bunny data and builders: `listOpenBunnies`, `getOpenBunny`, `insertBunny`, `updateBunny`, `deleteBunny`, `markBunnyUsed` (all scoped to guild and `story_id IS NULL`), `parseMessageLink` (this server's message links only, normalised to discord.com), `validateBunnyInput`, `canEditBunny` (adder or Story Admin), `bunnyPreview`, `buildBunnySummary`, `buildBunnyPanel` (8 per page, so a full page stays inside the 4,000-character V2 text limit), `buildBunnyModal` (edit adds the `Delete?` checkbox), `buildDeleteConfirm`, `BUNNY_CONFIG_KEYS` | ~270 |
 | `story/_prompt.js` | `/prompt` picker and embed: `pickPrompt` (per-server, per-filter no-repeat history in memory, last 25 or half the pool), `choosePrompt`, `buildPromptMessage`, `buildPromptEmbed` (`## prompt` plus `txtPromptFffCredit` or `txtPromptTypeLine`, `cfgBrandColor`), `buildTryAgainRow` / `parseTryAgainId` | ~170 |
 | `story/_fffFetch.js` | Weekly Flash Fiction Friday fetch: `runFffPromptFetch` (newest posts from the Tumblr API with `tumblrApiKey`, paging back until it reaches a prompt already in the table (5 pages of 20 at most), parsing ported from LeeAnn's `fetch-fff-clean.mjs`, new numbers (kept as text, specials included) inserted hidden, one approval post per prompt in Hub #logs), `scheduleFffPromptFetch` / `queueNextFffPromptFetch`, `handleFffApprovalButton` (Hub owner only, Approve unhides, Reject keeps hidden, post edited with `txtReviewStatus`) | ~330 |
 | `sync-config.js` | Syncs SQL config files into the database; `setupOnlyKeys` excludes per-guild/system-singleton keys (e.g. `cfgPrivacyPolicyMessageId`) that are written programmatically, never by file sync | — |
@@ -109,6 +112,7 @@ Routed by `interaction.commandName` to the matching command in `client.commands`
 | `story_*` | `story.handleModalSubmit()` |
 | `storyadmin_*` | `storyadmin.handleModalSubmit()` |
 | `mystory_*` | `mystory.handleModalSubmit()` |
+| `bunny_*` | `bunny.handleModalSubmit()` |
 
 ### Button Clicks (`isButton`) — tag-related
 | Prefix | Handler | Auth |
@@ -136,6 +140,7 @@ Routed by `interaction.commandName` to the matching command in `client.commands`
 |--------|---------|
 | `storyadmin_*` | `storyadmin.handleButtonInteraction()` |
 | `catchup_*` or `mystory_*` | `mystory.handleButtonInteraction()` |
+| `bunny_*` | `bunny.handleButtonInteraction()` |
 | `prompt_*` | `prompt.handleButtonInteraction()`: `prompt_again_<filter>_<askerId>` (Try again), `prompt_fff_approve_<promptId>` / `prompt_fff_reject_<promptId>` (Hub approval) |
 | all others | `story.handleButtonInteraction()` |
 
@@ -145,6 +150,10 @@ Duplicate button clicks (same user + customId already in-flight) are suppressed 
 | Prefix | Handler |
 |--------|---------|
 | `story_*` | `story.handleSelectMenuInteraction()` |
+| `bunny_*` | `bunny.handleSelectMenuInteraction()` |
+
+### Message Context Menu (`isMessageContextMenuCommand`)
+Looked up by command name and passed through the same setup gate as slash commands. The only one is **Save as plot bunny** (`commands/bunnySave.js`).
 
 No storyadmin or mystory select menus exist as of Silo 1 audit.
 

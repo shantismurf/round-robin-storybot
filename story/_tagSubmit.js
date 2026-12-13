@@ -203,7 +203,7 @@ export async function handleTagDeleteButton(connection, interaction) {
   }
 
   const cfg = await getConfigValue(connection, [
-    'txtTagDeleteConfirmTitle', 'txtTagDeleteConfirmBody', 'btnTagDeleteConfirm', 'btnCancel', 'cfgWarningColor'
+    'txtTagDeleteConfirmTitle', 'txtTagDeleteConfirmBody', 'btnConfirmDelete', 'btnCancel', 'cfgWarningColor'
   ], guildId);
 
   const embed = new EmbedBuilder()
@@ -215,7 +215,7 @@ export async function handleTagDeleteButton(connection, interaction) {
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`story_tag_delete_confirm_${submissionId}`)
-      .setLabel(cfg.btnTagDeleteConfirm)
+      .setLabel(cfg.btnConfirmDelete)
       .setStyle(ButtonStyle.Danger),
     new ButtonBuilder()
       .setCustomId(`story_tag_delete_cancel_${submissionId}`)

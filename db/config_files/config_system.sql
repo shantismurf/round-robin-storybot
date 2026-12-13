@@ -46,6 +46,8 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('txtNoActiveTurn','You do not have an active turn in this story.', 'en', 1),
 ('btnCancel', 'Cancel', 'en', 1),
 ('txtDelete', 'Delete', 'en', 1),
+('txtDeleteQuestionMark', 'Delete?', 'en', 1),
+('btnConfirmDelete', 'Yes, Delete It', 'en', 1),
 ('txtApproved', 'Approved', 'en', 1),
 ('txtRejected', 'Rejected', 'en', 1),
 -- Generic approve and reject buttons, shared by tag review and the new-FFF-prompt approval post.
