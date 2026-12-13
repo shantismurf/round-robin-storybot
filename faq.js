@@ -42,6 +42,7 @@ export const PAGE_DEFS = [
       { lbl: 'lblHelp3ShowAuthors',     txt: 'txtHelp3ShowAuthors' },
       { lbl: 'lblHelp3MaxWriters',      txt: 'txtHelp3MaxWriters' },
       { lbl: 'lblHelp3DelayStart',      txt: 'txtHelp3DelayStart' },
+      { lbl: 'lblHelp3PlotBunnies',     txt: 'txtHelp3PlotBunnies' },
     ],
   },
   {

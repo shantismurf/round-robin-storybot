@@ -80,6 +80,8 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('txtHelp3ShowAuthors', '- **Yes** — Writer names appear on entries in Discord and in the export file.\n- **No** — Entries are posted and exported anonymously. Writer names still appear in story messages.', 'en', 1),
 ('lblHelp3MaxWriters', '#️⃣ Max Writers', 'en', 1),
 ('txtHelp3MaxWriters', '- *Optional.* A cap on total writers. Leave blank for no limit.', 'en', 1),
+('lblHelp3PlotBunnies', '🐰 Plot Bunnies', 'en', 1),
+('txtHelp3PlotBunnies', 'Plot bunnies are story ideas that hop up in conversation and need somewhere to live until you''re ready for them. Right-click any message in your server, choose **Apps**, then **Save as plot bunny**, or type `/bunny` to see your server''s list, add a new one, or edit one you added. When a bunny is ready to grow up, pick it from the **Start a story** menu. The `/story add` panel opens with the idea already in the summary, and once the story is created, the bunny leaves the list. Story admins can edit or remove any bunny.', 'en', 1),
 ('lblHelp3DelayStart', '🫸 Delay Start By', 'en', 1),
 ('txtHelp3DelayStart', '- *Optional.* Leave blank to start immediately. Set a number of hours, a minimum writer count, or both — the story activates when all conditions are met.', 'en', 1),
 
@@ -134,7 +136,7 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('txtHelp7Title', '⌨️ Writer Command Reference', 'en', 1),
 ('txtHelp7Footer', 'Use `/story help` for detailed explanations of story modes, writer order, metadata, and more.', 'en', 1),
 ('lblHelp7StoryCommands', '📁 Story Commands', 'en', 1),
-('txtHelp7StoryCommands', '- `/story add` — Create a new story\n- `/story edit [id] (turn)` — Edit a finalized entry; give the turn number to open that entry, or leave it off to see all your entries\n- `/story help` — Detailed guide with all writer options\n- `/story join [id]` — Join a story\n- `/story list` — Browse all stories on the server; filter by status or rating\n- `/story read [id]` — Read the story in Discord\n- `/story tag [id]` — Submit a suggested freeform tag to add to a story, for the story creator or admins to review\n- `/story timeleft [id]` — See how much time is left in the current turn\n- `/story write [id]` — Submit your entry *(Quick Mode only)*', 'en', 1),
+('txtHelp7StoryCommands', '- `/bunny` — Browse, add and edit plot bunnies, or start a story from one\n- `/story add` — Create a new story\n- `/story edit [id] (turn)` — Edit a finalized entry; give the turn number to open that entry, or leave it off to see all your entries\n- `/story help` — Detailed guide with all writer options\n- `/story join [id]` — Join a story\n- `/story list` — Browse all stories on the server; filter by status or rating\n- `/story read [id]` — Read the story in Discord\n- `/story tag [id]` — Submit a suggested freeform tag to add to a story, for the story creator or admins to review\n- `/story timeleft [id]` — See how much time is left in the current turn\n- `/story write [id]` — Submit your entry *(Quick Mode only)*', 'en', 1),
 ('lblHelp7Dashboard', '🎛️ Your Dashboard', 'en', 1),
 ('txtHelp7Dashboard', '- `/mystory list` — See all your stories — active, paused, delayed, and closed\n- `/mystory catchup [id]` — Read entries written since your last turn\n- `/mystory manage [id]` — Update your settings, pass your turn, pause, or leave a story\n- `/mystory help` — This quick reference for all writer commands', 'en', 1),
 ('lblHelp7CreatorCommands', '👑 Story Creator Commands', 'en', 1),

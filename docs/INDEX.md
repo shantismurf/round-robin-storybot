@@ -57,6 +57,7 @@ Every file has a `Status` / `Created` / `Last Updated` (/ `Implemented`) header.
 
 | File | Implemented | Summary |
 |---|---|---|
+| [PLAN-plot-bunnies.md](plans/completed/PLAN-plot-bunnies.md) | 2026-12-13 | `/bunny` plot bunny list: add from the panel or by right-clicking a message, edit/delete own (Story Admins any), start a story from one, `plot_bunny` table |
 | [PLAN-prompt.md](plans/completed/PLAN-prompt.md) | 2026-12-09 | `/prompt` random writing prompts with credited Flash Fiction Friday prompts, `prompt_library` synced from `db/prompt_files/`, weekly FFF fetch with Hub approval, brand and warning colour keys |
 | [PLAN-copyedit-round-trip.md](plans/completed/PLAN-copyedit-round-trip.md) | 2026-10-23 | The editing revamp shipped as 3.10.0: Add Page, the plain-text entries export, `entry_order` as the reading order, Change Order and Change Writer with a change log, and the file round trip one turn at a time or the whole story at once |
 | [PLAN-ao3-to-pen-name-rename.md](plans/completed/PLAN-ao3-to-pen-name-rename.md) | 2026-07-01 | `AO3_name` column/field renamed to `pen_name` throughout |

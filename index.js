@@ -229,6 +229,18 @@ async function main() {
           }
           if (!interaction.replied) await command.execute(connection, interaction);
         }
+      } else if (interaction.isMessageContextMenuCommand()) {
+        log(`${interaction.user.username} used the ${interaction.commandName} menu item in #${interaction.channel?.name ?? 'DM'}.`, { show: true, guildName: interaction?.guild?.name });
+        const command = interaction.client.commands.get(interaction.commandName);
+        if (command) {
+          const setupMessage = interaction.guild ? await getSetupRequiredMessage(connection, interaction) : null;
+          if (setupMessage) {
+            log(`Setup required: blocked the ${interaction.commandName} menu item`, { show: true, guildName: interaction.guild.name });
+            await interaction.reply({ content: setupMessage, flags: MessageFlags.Ephemeral });
+            return;
+          }
+          await command.execute(connection, interaction);
+        }
       } else if (interaction.isModalSubmit()) {
         const significantModal = interaction.customId.startsWith('storyadmin_setup_');
         if (significantModal) {
@@ -259,6 +271,8 @@ async function main() {
               if (mystoryCommand && mystoryCommand.handleModalSubmit) {
                 await mystoryCommand.handleModalSubmit(connection, interaction);
               }
+            } else if (interaction.customId.startsWith('bunny_')) {
+              await interaction.client.commands.get('bunny')?.handleModalSubmit(connection, interaction);
             }
           } finally {
             processingModals.delete(modalDedupKey);
@@ -277,7 +291,8 @@ async function main() {
             const isStoryadminButton = interaction.customId.startsWith('storyadmin_');
             const isMystoryButton = interaction.customId.startsWith('catchup_') || interaction.customId.startsWith('mystory_');
             const isPromptButton = interaction.customId.startsWith('prompt_');
-            const commandName = isStoryadminButton ? 'storyadmin' : isMystoryButton ? 'mystory' : isPromptButton ? 'prompt' : 'story';
+            const isBunnyButton = interaction.customId.startsWith('bunny_');
+            const commandName = isStoryadminButton ? 'storyadmin' : isMystoryButton ? 'mystory' : isPromptButton ? 'prompt' : isBunnyButton ? 'bunny' : 'story';
             const command = interaction.client.commands.get(commandName);
             if (command && command.handleButtonInteraction) {
               await command.handleButtonInteraction(connection, interaction);
@@ -300,6 +315,8 @@ async function main() {
           if (storyCommand && storyCommand.handleSelectMenuInteraction) {
             await storyCommand.handleSelectMenuInteraction(connection, interaction);
           }
+        } else if (interaction.customId.startsWith('bunny_')) {
+          await interaction.client.commands.get('bunny')?.handleSelectMenuInteraction(connection, interaction);
         }
       } else {
         log(`Unhandled interaction type ${interaction.type} from ${interaction.user.username} (customId: ${interaction.customId ?? 'n/a'})`, { show: true, guildName: interaction?.guild?.name });

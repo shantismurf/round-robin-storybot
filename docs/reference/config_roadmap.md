@@ -22,10 +22,19 @@ This project uses context-specific SQL files to manage all user-facing strings.
 7. **config_metadata.sql** (~107 keys): AO3 Ratings, Tags, Warnings, tag submission, Ground Rules.
 8. **config_other.sql** (11 keys): Residual cross-cutting error messages and placeholders, plus the shared dirty-state "unsaved changes" warning used by any panel that stages edits behind a Save button (`/story manage`, `/storyadmin setup`).
 10. **config_prompt.sql** (4 keys): `/prompt` and the weekly Flash Fiction Friday fetch. The prompts themselves are not config: they live in `prompt_library`, synced from `db/prompt_files/*.json`.
+11. **config_bunny.sql** (22 keys): `/bunny` and the **Save as plot bunny** right-click item. The bunnies themselves live in `plot_bunny` (migration 032).
 9. **config_onboarding.sql** (4 keys): DM reminder sequence sent to guild owners who install the bot but never complete `/storyadmin setup` (day 1/7/14/30, see `job-runner.js`'s `onboardingDay*` job types).
 
 ---
 ### 📋 Key Manifest
+
+**FILE: config_bunny.sql**
+ADDED with /bunny (3.16.0, LeeAnn's approved wording, 2026-12-12):
+KEYS: txtBunnyPanelTitle, txtBunnyPanelIntro, txtBunnyListLine (`**[position].** [idea_text]{?\n[[Jump to message]]([message_url])?}\n-# Added by [added_by_name] [added_at]`, [added_at] a Discord date), txtBunnyListEmpty, btnBunnyAdd, txtBunnyEditMenuPlaceholder, txtBunnyStartMenuPlaceholder, txtBunnyOptionLinkOnly (select label and delete preview for a link-only bunny), txtBunnyModalAddTitle, txtBunnyModalEditTitle, lblBunnyIdea, txtBunnyIdeaPlaceholder, lblBunnyLink, txtBunnyLinkPlaceholder, txtBunnyAdded, txtBunnyUpdated, txtBunnyDeleteConfirm ([idea_preview]), txtBunnyDeleted, txtBunnySummaryTemplate (what lands in the /story add Summary), txtBunnyNeedIdeaOrLink, txtBunnyLinkInvalid, txtBunnyNotFound. Reuses btnPrev, btnNext, lblPageJumpPlaceholder, btnCancel, txtActionCancelled, txtActionFailed (also the save-time permission recheck), txtUnknownWriter. The command description and the right-click item name are set in the command files.
+
+ADDED to config_system.sql with /bunny: txtDeleteQuestionMark (`Delete?`, the edit modal's checkbox label) and btnConfirmDelete (`Yes, Delete It`, generic, now also the tag-suggestion delete button). RETIRED: btnTagDeleteConfirm (config_metadata.sql), replaced by btnConfirmDelete under the generic-key rule. Run `node helper/cleanup.js --apply` after the deploy.
+
+ADDED to config_help.sql with /bunny: lblHelp3PlotBunnies, txtHelp3PlotBunnies (page 3, Create a New Story). txtHelp7StoryCommands gained a `/bunny` line.
 
 **FILE: config_prompt.sql**
 ADDED with /prompt (LeeAnn's approved wording, 2026-12-09):

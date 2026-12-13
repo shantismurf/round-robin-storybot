@@ -115,7 +115,6 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 -- Tag delete flow
 ('txtTagDeleteConfirmTitle', 'Delete Tag Suggestion', 'en', 1),
 ('txtTagDeleteConfirmBody', 'Are you sure you want to delete your suggestion: **"[tag_text]"**? This cannot be undone.', 'en', 1),
-('btnTagDeleteConfirm', 'Yes, Delete It', 'en', 1),
 ('txtTagDeleteSuccess', '"[tag_text]" has been removed. To submit a new tag, click the button on the [story info post]([thread_link]), or type `/story tag story_id:[story_id]`.', 'en', 1),
 ('txtTagNotSubmitter', '❌ Only the submitter, story creator, or a server admin can delete this tag suggestion.', 'en', 1),
 ('txtTagDeleteNotFound', '❌ That tag suggestion was not found, or it has already been reviewed or removed.', 'en', 1),
