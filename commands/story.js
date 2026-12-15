@@ -19,6 +19,7 @@ import { handleTimeleft, handleRequestMoreTime } from '../story/timeleft.js';
 import { handleExportPostPublic } from '../story/export.js';
 import { handleHelp, handleHelpSelect, handleHelpNav } from '../help.js';
 import { handlePing } from '../story/ping.js';
+import { handleStarterContinue, CONTINUE_BUTTON_PREFIX } from '../story/_strangerTurn.js';
 
 const data = new SlashCommandBuilder()
   .setName('story')
@@ -229,6 +230,8 @@ async function handleButtonInteraction(connection, interaction) {
   if (interaction.customId.startsWith('story_help_page_')) {
     await handleHelpNav(connection, interaction);
 
+  } else if (interaction.customId.startsWith(CONTINUE_BUTTON_PREFIX)) {
+    await handleStarterContinue(connection, interaction);
   } else if (interaction.customId.startsWith('story_add_')) {
     await handleAddStoryButton(connection, interaction);
   } else if (interaction.customId.startsWith('story_list_')) {

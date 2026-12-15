@@ -7,6 +7,7 @@ import { postStoryFeedActivationAnnouncement } from './announcements.js';
 import { handleWeeklyRoundup, scheduleNextRoundup } from './story/roundup.js';
 import { getActiveThreadId } from './storybot.js';
 import { resolveFeedChannelId } from './story/_metadata.js';
+import { handleStrangerTurnJob, STRANGER_TURN_JOB } from './story/_strangerTurn.js';
 import { runFffPromptFetch, scheduleFffPromptFetch, queueNextFffPromptFetch } from './story/_fffFetch.js';
 
 const JOB_POLL_INTERVAL_MS = 60 * 1000;
@@ -139,6 +140,9 @@ async function processJob(connection, client, job) {
         break;
       case 'departedWriterAudit':
         await handleDepartedWriterAudit(connection, client);
+        break;
+      case STRANGER_TURN_JOB:
+        await handleStrangerTurnJob(connection, client, payload);
         break;
       case 'fffPromptFetch':
         await queueNextFffPromptFetch(connection);

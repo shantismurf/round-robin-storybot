@@ -1,5 +1,5 @@
 import { getConfigValue, log, logGuildEvent, replaceTemplateVariables } from './utilities.js';
-import { ChannelType, EmbedBuilder } from 'discord.js';
+import { ChannelType } from 'discord.js';
 import { STORY_STATUS, TURN_STATUS, JOB_STATUS, WRITER_STATUS, STORY_MODE } from './constants.js';
 import { postStoryFeedCreationAnnouncement, postStoryFeedActivationAnnouncement } from './announcements.js';
 import { resolveFeedChannelId, isRestricted } from './story/_metadata.js';
@@ -8,6 +8,14 @@ import { PickNextWriter, NextTurn, postStoryThreadActivity } from './story/_turn
 import { updateStoryStatusMessage, buildThreadTitle } from './story/_storyStatus.js';
 import { postEntryToThread } from './story/_entryRenderer.js';
 import { seedStarterOpening } from './story/_starterOpening.js';
+import { starterActionEmbed, buildSignUpSheet, threadUrl } from './story/_strangerTurn.js';
+
+// Config the starter story's opening posts (postStoryThreadOpening). _starterStory.js checks
+// these are all present before it creates the story.
+export const STARTER_OPENING_KEYS = [
+  'txtStoryThreadTurnStartSlow', 'txtStarterStoryStays', 'txtStarterStoryStaysTips', 'txtStarterStorySignUpSheet',
+  'lblStatusNextWriter', 'cfgStarterStoryLeavesColor',
+];
 
 export { checkStoryDelay } from './story/_delay.js';
 export { PickNextWriter, NextTurn, postStoryThreadActivity, deleteThreadAndAnnouncement, skipActiveTurn } from './story/_turn.js';
@@ -148,14 +156,11 @@ export async function CreateStory(connection, interaction, storyInput, { starter
       }
     }
 
-    // Step 8 (starter story only): the stranger leaves once Turn 2 has started. Marked left the
-    // same way a departing writer is, so turn picking, writer counts and checkIsCreator all skip
-    // it, and the admin becomes the creator as the earliest active writer.
+    // Step 8 (starter story only): the stranger stays for the guided tutorial and pins itself as
+    // Next Writer, so the pen comes back to it after the admin's Turn 2 whoever joins
+    // (story/_starterTutorial.js). It leaves after its Turn 5 entry (story/_strangerTurn.js).
     if (starter) {
-      await txn.execute(
-        `UPDATE story_writer SET sw_status = ?, left_at = NOW() WHERE story_writer_id = ?`,
-        [WRITER_STATUS.LEFT, strangerWriterId]
-      );
+      await txn.execute(`UPDATE story SET next_writer_id = ? WHERE story_id = ?`, [strangerWriterId, storyId]);
     }
 
     // Commit transaction
@@ -209,7 +214,8 @@ export async function CreateStory(connection, interaction, storyInput, { starter
  * button's confirm step posted one, so creators never had one.
  *
  * The starter story adds the stranger's Turn 1 start line before the join line, its entry after
- * it, and the stranger's exit line last, after the admin's Turn 2 start line.
+ * it, and after the admin's Turn 2 start line the stranger's sign-up sheet and the first tips.
+ * The stranger's goodbye now comes after its Turn 5 entry (story/_strangerTurn.js).
  */
 async function postStoryThreadOpening(connection, interaction, storyId, storyThread, { creatorName, turnResult, starter }) {
   const guild = interaction.guild;
@@ -217,36 +223,33 @@ async function postStoryThreadOpening(connection, interaction, storyId, storyThr
     await updateStoryStatusMessage(connection, guild, storyId);
 
     const keys = ['txtStoryThreadWriterJoin'];
-    if (starter) keys.push('txtStoryThreadTurnStartSlow', 'txtStarterStoryStrangerLeaves', 'txtStarterStoryHelpLine', 'cfgStarterStoryLeavesColor', 'cfgHubInviteUrl');
+    if (starter) keys.push(...STARTER_OPENING_KEYS);
     const cfg = await getConfigValue(connection, keys, guild.id);
 
     if (starter) {
-      await storyThread.send(replaceTemplateVariables(cfg.txtStoryThreadTurnStartSlow, { turn_number: 1, writer_name: starter.strangerName }));
+      await storyThread.send(replaceTemplateVariables(cfg.txtStoryThreadTurnStartSlow, { turn_number: '1', writer_name: starter.strangerName }));
     }
     await storyThread.send(replaceTemplateVariables(cfg.txtStoryThreadWriterJoin, { writer_name: creatorName }));
     if (starter) {
       // Same author line and footer as every other posted entry (story/_entryRenderer.js)
       await postEntryToThread(connection, storyThread, {
-        content: starter.entryText, storyId, turnNumber: 1, writerName: starter.strangerName, showAuthors: true, guildId: guild.id,
+        content: starter.entryText, storyId, turnNumber: 1, writerName: starter.strangerName, showAuthors: true,
+        sceneBreakDivider: starter.sceneBreakDivider ?? null, guildId: guild.id,
       });
     }
 
     if (turnResult?.announce) await turnResult.announce(connection);
 
     if (starter) {
-      // An embed with a coloured border, so the stranger's exit stands apart from the turn lines
-      // (LeeAnn, 2026-11-19). The colour is '#RRGGBB', which EmbedBuilder accepts as is.
-      const exitEmbed = new EmbedBuilder()
-        .setDescription(cfg.txtStarterStoryStrangerLeaves);
-      if (/^#[0-9a-f]{6}$/i.test(cfg.cfgStarterStoryLeavesColor)) {
-        exitEmbed.setColor(cfg.cfgStarterStoryLeavesColor);
+      // The stranger stays: an action embed with its sign-up sheet, then the tips as plain text
+      // with a link to the admin's new turn thread (LeeAnn's script, 2026-12-10)
+      const sheet = buildSignUpSheet(cfg, { strangerName: starter.strangerName, adminName: creatorName, strangerTurn: 1, adminTurn: 2 });
+      await storyThread.send({ embeds: [starterActionEmbed(replaceTemplateVariables(cfg.txtStarterStoryStays, { sign_up_sheet: sheet }), cfg.cfgStarterStoryLeavesColor, guild?.name)] });
+      if (turnResult?.threadId) {
+        await storyThread.send(replaceTemplateVariables(cfg.txtStarterStoryStaysTips, { turn_thread_url: threadUrl(guild.id, turnResult.threadId) }));
       } else {
-        log(`postStoryThreadOpening: cfgStarterStoryLeavesColor missing or unparseable (got ${JSON.stringify(cfg.cfgStarterStoryLeavesColor)}), exit embed sent with no border colour`, { show: true, guildName: guild?.name });
+        log(`postStoryThreadOpening failed for starter story ${storyId}: no turn thread for Turn 2, stays tips not posted`, { show: true, guildName: guild?.name });
       }
-      await storyThread.send({ embeds: [exitEmbed] });
-      // The help line stays plain text: a Hub invite link only shows Discord's invite card when
-      // it is in message content, never inside an embed, and LeeAnn wants the card (2026-11-19).
-      await storyThread.send(replaceTemplateVariables(cfg.txtStarterStoryHelpLine, { hubInviteUrl: cfg.cfgHubInviteUrl }));
     }
     log(`postStoryThreadOpening: opening posted for story ${storyId} in thread ${storyThread.id}${starter ? ' (starter story)' : ''}`, { show: false, guildName: guild?.name });
   } catch (error) {

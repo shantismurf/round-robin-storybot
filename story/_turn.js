@@ -7,6 +7,8 @@ import { openTurnThread } from './_turnThread.js';
 import { scheduleTurnJobs } from './_turnRetime.js';
 import { notifyTurnClosed } from './_writerNotice.js';
 import { STORY_STATUS, TURN_STATUS, JOB_STATUS, WRITER_STATUS, STORY_MODE, ENTRY_STATUS } from '../constants.js';
+import { IS_STARTER_STORY_SQL, readStarterTutorial, pickTutorialWriter } from './_starterTutorial.js';
+import { playStrangerTurn } from './_strangerTurn.js';
 
 /**
  * Selects the next writer based on story order type.
@@ -14,11 +16,22 @@ import { STORY_STATUS, TURN_STATUS, JOB_STATUS, WRITER_STATUS, STORY_MODE, ENTRY
  */
 export async function PickNextWriter(connection, storyId) {
   log(`PickNextWriter: entry storyId=${storyId}`, { show: false });
-  // Check for admin-designated next writer override
+  // Check for admin-designated next writer override. The same query asks whether this is a
+  // server's starter story, so an ordinary story pays nothing extra for the tutorial check.
   const [overrideRows] = await connection.execute(
-    `SELECT next_writer_id FROM story WHERE story_id = ?`,
-    [storyId]
+    `SELECT next_writer_id, ${IS_STARTER_STORY_SQL} AS is_starter FROM story WHERE story_id = ?`,
+    [storyId, storyId]
   );
+  // Guided starter story: while the stranger is still in it, the pen only goes between the
+  // stranger and the admin who ran setup (story/_starterTutorial.js).
+  if (overrideRows[0]?.is_starter) {
+    const tutorial = await readStarterTutorial(connection, storyId);
+    if (tutorial) {
+      const tutorialWriterId = await pickTutorialWriter(connection, storyId, tutorial);
+      if (tutorialWriterId) return tutorialWriterId;
+      overrideRows[0].next_writer_id = null;
+    }
+  }
   if (overrideRows[0]?.next_writer_id) {
     const overrideId = overrideRows[0].next_writer_id;
     await connection.execute(`UPDATE story SET next_writer_id = NULL WHERE story_id = ?`, [storyId]);
@@ -167,6 +180,13 @@ export async function NextTurn(connection, interaction, storyWriterId, { deferAn
     }
 
     const writer = writerInfo[0];
+
+    // The guided starter story's stranger writes under the bot's own id. Its turns are played by
+    // the bot (story/_strangerTurn.js): no turn thread, no timer and no DM to itself.
+    const botUserId = interaction.client?.user?.id ?? interaction.guild?.client?.user?.id;
+    if (botUserId && String(writer.discord_user_id) === botUserId) {
+      return playStrangerTurn(connection, interaction, { ...writer, story_writer_id: storyWriterId }, { deferAnnouncement });
+    }
 
     // Cancel any pending jobs for the story's current active turn before starting the next one
     const [activeTurnRows] = await connection.execute(
