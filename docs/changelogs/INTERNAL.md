@@ -40,6 +40,10 @@ Wording is her approved script. See docs/plans/PLAN-guided-starter-story.md.
   Stays, StaysTips, PassFirst, PassAgain, FeedLink, Continue, btnStarterStoryContinue,
   ContinueNotYours, Sleight, SleightTips, Turn3, PenGrab, PenGrabTips, Turn5).
 - test/starterTutorial.test.js.
+- Install welcome (story/_installWelcome.js, LeeAnn 2026-12-15): on GuildCreate the bot posts
+  `txtWelcomeOnInstall` once, in the System Messages Channel, else the first text channel it can
+  post in, else a DM to the owner. Skipped for a server already set up (reinstall). The Day 1
+  reminder still goes out.
 
 ### Changed
 - Starter story creation: the stranger no longer leaves at once. It pins itself as Next Writer
