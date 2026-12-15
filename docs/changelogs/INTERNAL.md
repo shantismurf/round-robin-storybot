@@ -29,6 +29,11 @@ the thing you will search for later is the old name.
   full size (txtStarterStoryHelpLine, txtStarterStoryPenGrabTips). Dropped the redundant "The
   stranger has a bit more to show you" line from txtStarterStoryStaysTips (LeeAnn, 2026-12-15).
 
+### Changed
+- Starter story: field, button and option names in the tips and the stranger's entries are now
+  italic instead of bold, which LeeAnn found distracting (2026-12-15). *Ground Rules* and *Read*
+  in the opening entry are now marked too. The stranger's two bold quoted lines stay bold.
+
 ---
 
 ## 3.16.1 — 2026-12-15
