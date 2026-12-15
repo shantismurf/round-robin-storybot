@@ -24,6 +24,47 @@ the thing you will search for later is the old name.
 
 ---
 
+## 3.16.1 — 2026-12-15
+
+Guided starter story: the stranger stays and walks the admin who ran setup through a few turns.
+PATCH, proposed (LeeAnn, 2026-12-09: the walkthrough "doesn't need a full bump"), pending her OK.
+Wording is her approved script. See docs/plans/PLAN-guided-starter-story.md.
+
+### Added
+- story/_starterTutorial.js: the tutorial's state, read from existing data (no migration).
+- story/_strangerTurn.js: the stranger's turns (no turn thread, no timer), the admin-only
+  Continue button (`story_starter_continue_<storyId>`), the sleight of hand (a `[[break]]` line
+  edited onto the admin's latest entry, saved in its History), the pen grab, and the goodbye.
+- Job type `starterStrangerTurn`: the stranger's Turn 3 entry, 30 seconds after Continue.
+- 17 config keys in config_onboarding.sql (cfgStarterStoryDivider, txtStarterStorySignUpSheet,
+  Stays, StaysTips, PassFirst, PassAgain, FeedLink, Continue, btnStarterStoryContinue,
+  ContinueNotYours, Sleight, SleightTips, Turn3, PenGrab, PenGrabTips, Turn5).
+- test/starterTutorial.test.js.
+- Install welcome (story/_installWelcome.js, LeeAnn 2026-12-15): on GuildCreate the bot posts
+  `txtWelcomeOnInstall` once, in the System Messages Channel, else the first text channel it can
+  post in, else a DM to the owner. Skipped for a server already set up (reinstall). The Day 1
+  reminder still goes out.
+
+### Changed
+- Starter story creation: the stranger no longer leaves at once. It pins itself as Next Writer
+  and posts its sign-up sheet and tips after the Turn 2 line. The story gets a Scene Break
+  Divider. The exit embed and help line now post after the stranger's Turn 5.
+- PickNextWriter: while a starter story's stranger is active, the pen only moves between the
+  stranger and the admin who ran setup. The check rides on the existing first query.
+- NextTurn hands a turn whose writer is the bot to `playStrangerTurn`.
+- `checkIsCreator`, `/story close` and the status post's creator star skip the bot's id, so the
+  admin is the creator while the stranger is in the story. `/story close` now uses
+  `checkIsCreator` instead of its own copy of the query.
+- Starter story text rewritten from the script: txtStarterStoryEntry (field names in
+  parentheses), txtStarterStoryStrangerLeaves, txtStarterStoryHelpLine (Hub link moved to
+  txtStarterStoryPenGrabTips).
+
+### Removed
+- `maybeCreateStarterStory`: renamed `createStarterStory`, since every first setup now runs it
+  and the "maybe" no longer describes it.
+
+---
+
 ## 3.16.0 — 2026-12-13
 
 Plot bunnies: a per-server list of story ideas. MINOR, approved by LeeAnn 2026-12-12. All

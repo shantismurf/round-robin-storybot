@@ -2,9 +2,11 @@
  * The starter story: one story the bot creates on a server's first /storyadmin setup save, so a
  * new admin sees a real story in motion instead of having to make a dummy one.
  *
- * A made-up stranger creates it and writes Turn 1, the admin who ran setup joins and gets Turn 2,
- * then the stranger leaves. Slow mode with reminders off, so nothing nags the admin. All the
- * text is config, written by LeeAnn (config_onboarding.sql). See docs/plans/PLAN-starter-story.md.
+ * A made-up stranger creates it and writes Turn 1, and the admin who ran setup joins and gets
+ * Turn 2. Since 3.16.1 the stranger stays and walks the admin through Turns 3 to 5 before it
+ * leaves (story/_starterTutorial.js, story/_strangerTurn.js). Slow mode with reminders off, so
+ * nothing nags the admin. All the text is config, written by LeeAnn (config_onboarding.sql).
+ * See docs/plans/PLAN-starter-story.md and docs/plans/PLAN-guided-starter-story.md.
  *
  * Never duplicated: a per-server config row, cfgStarterStoryId, is claimed before anything is
  * created. It holds the story id once made, or 'pending' when a first attempt could not run, so
@@ -12,14 +14,15 @@
  * servers set up before this shipped have no row and are never given one.
  */
 import { getConfigValue, log } from '../utilities.js';
-import { CreateStory } from '../storybot.js';
+import { CreateStory, STARTER_OPENING_KEYS } from '../storybot.js';
 import { STORY_MODE } from '../constants.js';
 import { STORY_DEFAULTS } from './_storyDefaults.js';
 import { parseGroundRulesText, effectiveGroundRulesText, slugifyGroundRuleLabel } from './_groundRules.js';
 
 export const STARTER_STORY_CONFIG_KEYS = [
   'txtStarterStoryTitle', 'txtStarterStorySummary', 'txtStarterStoryAuthor', 'txtStarterStoryEntry',
-  'cfgStarterStoryGroundRules', 'txtGroundRulesDefaultVocabulary',
+  'cfgStarterStoryGroundRules', 'txtGroundRulesDefaultVocabulary', 'cfgStarterStoryDivider',
+  ...STARTER_OPENING_KEYS,
 ];
 
 const MARKER_KEY = 'cfgStarterStoryId';
@@ -62,6 +65,7 @@ export function buildStarterStoryInput(cfg, groundRuleSlugs, penName) {
     maxWriters: STORY_DEFAULTS.maxWriters,
     rating: STORY_DEFAULTS.rating,
     summary: cfg.txtStarterStorySummary || null,
+    sceneBreakDivider: cfg.cfgStarterStoryDivider || null,
     groundRules: groundRuleSlugs.length ? groundRuleSlugs.join(',') : null,
   };
 }
@@ -99,19 +103,19 @@ async function setMarker(connection, guildId, value) {
  * already saved, and a starter story that fails is logged (and retried on the next save) rather
  * than turned into a setup error.
  */
-export async function maybeCreateStarterStory(connection, interaction, { isFirstSetup, feedPermsOk }) {
+export async function createStarterStory(connection, interaction, { isFirstSetup, feedPermsOk }) {
   const guildId = interaction.guild.id;
   const guildName = interaction.guild.name;
   try {
     const claimed = await claimStarterStory(connection, guildId, isFirstSetup);
     if (!claimed) {
-      log(`maybeCreateStarterStory: no starter story for guild ${guildId} (first setup: ${isFirstSetup}, no pending attempt)`, { show: false, guildName });
+      log(`createStarterStory: no starter story for guild ${guildId} (first setup: ${isFirstSetup}, no pending attempt)`, { show: false, guildName });
       return;
     }
 
     if (!feedPermsOk) {
       await setMarker(connection, guildId, STARTER_MARKER.PENDING);
-      log(`maybeCreateStarterStory: starter story not created for guild ${guildId} by ${interaction.user.tag}: bot is missing permissions on the feed channel. Marked pending for the next setup save.`, { show: true, guildName });
+      log(`createStarterStory: starter story not created for guild ${guildId} by ${interaction.user.tag}: bot is missing permissions on the feed channel. Marked pending for the next setup save.`, { show: true, guildName });
       return;
     }
 
@@ -119,7 +123,7 @@ export async function maybeCreateStarterStory(connection, interaction, { isFirst
     const missingKeys = STARTER_STORY_CONFIG_KEYS.filter((k) => cfg[k] === k);
     if (missingKeys.length) {
       await setMarker(connection, guildId, STARTER_MARKER.PENDING);
-      log(`maybeCreateStarterStory failed for guild ${guildId}: config not found: ${missingKeys.join(', ')}. Marked pending.`, { show: true, guildName });
+      log(`createStarterStory failed for guild ${guildId}: config not found: ${missingKeys.join(', ')}. Marked pending.`, { show: true, guildName });
       return;
     }
 
@@ -127,25 +131,25 @@ export async function maybeCreateStarterStory(connection, interaction, { isFirst
     const vocabulary = parseGroundRulesText(effectiveGroundRulesText(storedRules, cfg.txtGroundRulesDefaultVocabulary));
     const { picked, missing } = pickStarterGroundRules(cfg.cfgStarterStoryGroundRules, vocabulary);
     if (missing.length) {
-      log(`maybeCreateStarterStory: Ground Rules not in guild ${guildId}'s rules, skipped: ${missing.join(', ')}`, { show: true, guildName });
+      log(`createStarterStory: Ground Rules not in guild ${guildId}'s rules, skipped: ${missing.join(', ')}`, { show: true, guildName });
     }
 
     const penName = interaction.member?.displayName || interaction.user.displayName || interaction.user.username;
     const storyInput = buildStarterStoryInput(cfg, picked, penName);
     const result = await CreateStory(connection, interaction, storyInput, {
-      starter: { strangerName: cfg.txtStarterStoryAuthor, entryText: cfg.txtStarterStoryEntry },
+      starter: { strangerName: cfg.txtStarterStoryAuthor, entryText: cfg.txtStarterStoryEntry, sceneBreakDivider: storyInput.sceneBreakDivider },
     });
 
     if (!result.success) {
       await setMarker(connection, guildId, STARTER_MARKER.PENDING);
-      log(`maybeCreateStarterStory failed for guild ${guildId} by ${interaction.user.tag}: CreateStory returned an error. Marked pending.`, { show: true, guildName });
+      log(`createStarterStory failed for guild ${guildId} by ${interaction.user.tag}: CreateStory returned an error. Marked pending.`, { show: true, guildName });
       return;
     }
 
     await setMarker(connection, guildId, result.storyId);
-    log(`maybeCreateStarterStory: starter story ${result.storyId} created for guild ${guildId}, Turn 2 to ${interaction.user.tag}`, { show: true, guildName });
+    log(`createStarterStory: starter story ${result.storyId} created for guild ${guildId}, Turn 2 to ${interaction.user.tag}`, { show: true, guildName });
   } catch (error) {
     await setMarker(connection, guildId, STARTER_MARKER.PENDING).catch(() => {});
-    log(`maybeCreateStarterStory failed for guild ${guildId} by ${interaction.user?.tag}: ${error?.stack ?? error}`, { show: true, guildName });
+    log(`createStarterStory failed for guild ${guildId} by ${interaction.user?.tag}: ${error?.stack ?? error}`, { show: true, guildName });
   }
 }

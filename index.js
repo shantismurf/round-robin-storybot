@@ -6,6 +6,7 @@ import { STORY_STATUS } from './constants.js';
 import { main as deploy } from './deploy.js';
 import { startJobRunner, scheduleOnboardingReminders } from './job-runner.js';
 import { backfillEntryWordCounts } from './story/_entryContent.js';
+import { postInstallWelcome } from './story/_installWelcome.js';
 import fs from 'fs';
 
 const DB_STARTUP_POLL_INTERVAL_MS = 30 * 1000;
@@ -175,6 +176,7 @@ async function main() {
     await scheduleOnboardingReminders(connection, guild.id, guild.joinedAt).catch(err =>
       log(`scheduleOnboardingReminders failed for guild ${guild.id}: ${err?.stack ?? err}`, { show: true })
     );
+    await postInstallWelcome(connection, guild);
   });
   client.on(Events.GuildDelete, async guild => {
     log(`Bot removed from guild ${guild.name ?? 'unknown'} (${guild.id})`, { show: true, hub: true });

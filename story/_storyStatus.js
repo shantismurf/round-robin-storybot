@@ -90,8 +90,8 @@ export async function updateStoryStatusMessage(connection, guild, storyId) {
     const story = storyRows[0];
 
     const [writers] = await connection.execute(
-      `SELECT story_writer_id, discord_display_name, pen_name, sw_status, writer_order
-       FROM story_writer WHERE story_id = ? ORDER BY joined_at ASC`,
+      `SELECT story_writer_id, discord_user_id, discord_display_name, pen_name, sw_status, writer_order
+       FROM story_writer WHERE story_id = ? ORDER BY joined_at ASC, story_writer_id ASC`,
       [storyId]
     );
 
@@ -173,8 +173,11 @@ export async function updateStoryStatusMessage(connection, guild, storyId) {
     // entirely rather than archived — nothing to preserve a record of.
     const leftWriters   = writers.filter(w => w.sw_status === WRITER_STATUS.LEFT && contributingWriterIds.has(w.story_writer_id));
 
-    // Creator = first writer to join (first in joined_at ASC order among active writers)
-    const creatorId = activeWriters[0]?.story_writer_id ?? null;
+    // Creator = first writer to join (first in joined_at ASC order among active writers). The
+    // guided starter story's stranger uses the bot's own id and joins first, so it is skipped:
+    // the admin who ran setup is the creator (docs/plans/PLAN-guided-starter-story.md).
+    const botUserId = guild?.client?.user?.id ?? null;
+    const creatorId = activeWriters.find(w => String(w.discord_user_id) !== botUserId)?.story_writer_id ?? null;
 
     const legendParts = [cfg.txtStatusLegendCreator, cfg.txtStatusLegendCurrentTurn, cfg.txtStatusLegendNextUp];
     if (pausedWriters.length > 0) legendParts.push(cfg.txtStatusLegendPaused);

@@ -736,9 +736,14 @@ export async function validateActiveWriter(connection, userId, storyId) {
  * Used by manage, close, and ping handlers.
  */
 export async function checkIsCreator(connection, storyId, userId) {
+  // The guided starter story's stranger writes under the bot's own id and joins first, so the
+  // bot is never the creator (docs/plans/PLAN-guided-starter-story.md). story_writer_id breaks
+  // the tie, since the stranger and the admin join in the same second.
+  const botUserId = _hubLogClient?.user?.id ?? '0';
   const [rows] = await connection.execute(
-    `SELECT discord_user_id FROM story_writer WHERE story_id = ? AND sw_status = ? ORDER BY joined_at ASC LIMIT 1`,
-    [storyId, WRITER_STATUS.ACTIVE]
+    `SELECT discord_user_id FROM story_writer WHERE story_id = ? AND sw_status = ? AND discord_user_id <> ?
+     ORDER BY joined_at ASC, story_writer_id ASC LIMIT 1`,
+    [storyId, WRITER_STATUS.ACTIVE, botUserId]
   );
   return rows.length > 0 && String(rows[0].discord_user_id) === userId;
 }

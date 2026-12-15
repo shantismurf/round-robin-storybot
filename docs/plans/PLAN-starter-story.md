@@ -1,5 +1,7 @@
 # Plan: Starter Story on First Setup
 
+> **2026-12-15:** superseded in part by [PLAN-guided-starter-story.md](PLAN-guided-starter-story.md): the stranger now stays for Turns 3 to 5, and `maybeCreateStarterStory` is now `createStarterStory`.
+
 Status: Built, shipped as 3.11.0 (PR #100), awaiting a live test on a fresh server
 Created: 2026-11-19
 Last Updated: 2026-11-19

@@ -243,8 +243,13 @@ stay hidden until the Hub owner approves them.
   → Save Settings, first setup only (no cfgStoryFeedChannelId yet), after the summary is sent:
     starter story (story/_starterStory.js, docs/plans/PLAN-starter-story.md). Slow mode, no
     reminders. The Hooded Stranger's opening entry is Turn 1, the admin who saved is added and
-    gets Turn 2, the stranger leaves with a line inviting them to take up the pen or delete the
-    story. Never repeated: a failed attempt (e.g. feed permissions) retries on the next save,
+    gets Turn 2. Since 3.16.1 the stranger stays as a guide (docs/plans/PLAN-guided-starter-story.md):
+    a pass before writing gets a nudge and the pen back; after the admin's Turn 2 the stranger
+    takes Turn 3 (feed link back + Continue button, admin only; sleight of hand adds a scene
+    break to their entry; Turn 3 entry about a minute later; pen grab), the admin gets Turn 4,
+    then Turn 5 (feed link + Continue), after which the stranger leaves with a line inviting
+    them to take up the pen or delete the story. During the tutorial the pen only moves between
+    the stranger and that admin. Never repeated: a failed attempt (e.g. feed permissions) retries on the next save,
     a deleted starter story never comes back, servers set up earlier never get one.
   → storyadmin_setup_groundrules → paragraph-text modal, pre-filled with the approved defaults
     on an unconfigured guild → validate → pure addition saves immediately, anything else shows

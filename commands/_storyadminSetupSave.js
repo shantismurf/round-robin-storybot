@@ -10,7 +10,7 @@ import { MessageFlags } from 'discord.js';
 import { getConfigValue, log, replaceTemplateVariables, logGuildEvent } from '../utilities.js';
 import { cancelPendingRoundupJobs, scheduleNextRoundup } from '../story/roundup.js';
 import { pendingSetupData, buildSetupPanel, STAGED_FIELDS, hasTier1Access } from './_storyadminSetup.js';
-import { maybeCreateStarterStory } from '../story/_starterStory.js';
+import { createStarterStory } from '../story/_starterStory.js';
 
 export async function handleSetupSave(connection, interaction) {
   const state = pendingSetupData.get(interaction.user.id);
@@ -276,5 +276,5 @@ export async function handleSetupSave(connection, interaction) {
   // After the summary, so a slow or failed starter story never holds up or breaks the setup
   // result. Only a first setup creates one (or a later save retrying a first attempt that could
   // not run) -- see story/_starterStory.js.
-  await maybeCreateStarterStory(connection, interaction, { isFirstSetup, feedPermsOk });
+  await createStarterStory(connection, interaction, { isFirstSetup, feedPermsOk });
 }

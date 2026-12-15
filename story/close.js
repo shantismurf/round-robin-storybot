@@ -57,11 +57,7 @@ export async function handleClose(connection, interaction) {
     }
 
     // Auth: oldest active writer (creator) OR admin role
-    const [creatorRows] = await connection.execute(
-      `SELECT discord_user_id FROM story_writer WHERE story_id = ? AND sw_status = ? ORDER BY joined_at ASC LIMIT 1`,
-      [storyId, WRITER_STATUS.ACTIVE]
-    );
-    const isCreator = creatorRows.length > 0 && String(creatorRows[0].discord_user_id) === interaction.user.id;
+    const isCreator = await checkIsCreator(connection, storyId, interaction.user.id);
     const isAdmin = await checkIsAdmin(connection, interaction, guildId);
 
     if (!isCreator && !isAdmin) {
