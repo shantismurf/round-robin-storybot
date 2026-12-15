@@ -22,6 +22,13 @@ the thing you will search for later is the old name.
   `git fetch --unshallow` before any archaeology here, and check
   `git rev-parse --is-shallow-repository` before concluding anything is absent.
 
+## Unreleased
+
+### Fixed
+- Starter story tips: every line of a tip now starts with `-#`, so second lines no longer show
+  full size (txtStarterStoryHelpLine, txtStarterStoryPenGrabTips). Dropped the redundant "The
+  stranger has a bit more to show you" line from txtStarterStoryStaysTips (LeeAnn, 2026-12-15).
+
 ---
 
 ## 3.16.1 — 2026-12-15
