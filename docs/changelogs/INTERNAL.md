@@ -22,26 +22,56 @@ the thing you will search for later is the old name.
   `git fetch --unshallow` before any archaeology here, and check
   `git rev-parse --is-shallow-repository` before concluding anything is absent.
 
-## Unreleased
+## 3.16.2 — 2026-12-16
+
+Tutorial fixes from LeeAnn's first live run of the guided starter story, plus turn threads that
+show up in writers' channel lists. PATCH, approved by LeeAnn 2026-12-16.
 
 ### Fixed
-- Starter story tips: every line of a tip now starts with `-#`, so second lines no longer show
-  full size (txtStarterStoryHelpLine, txtStarterStoryPenGrabTips). Dropped the redundant "The
-  stranger has a bit more to show you" line from txtStarterStoryStaysTips (LeeAnn, 2026-12-15).
+- Turn threads: the writer is now always added to their own turn thread. Public threads never
+  added them, so the thread didn't show in their channel list (found by LeeAnn, 2026-12-16).
+- Starter story pen grab: the sign-up sheet showed the admin's turn as "31" after the
+  stranger's Turn 3. The turn number came back from the database as a string, so "3" + 1 was
+  joined as text. Now converted to a number first (found by LeeAnn, 2026-12-16).
+- Starter story tips: second lines no longer show at a different size from the first (PR 120
+  gave every line `-#`; superseded below, where every tip went to normal size). Dropped the
+  redundant "The stranger has a bit more to show you" line from txtStarterStoryStaysTips.
 
 ### Changed
+- Public turn threads (story and writer both public) now also add every other active writer in
+  the story, so it shows in their channel list (LeeAnn, 2026-12-16). Help text updated:
+  txtHelp1TurnThreadPrivacy and txtHelp3TurnPrivacy Public lines (wording approved 2026-12-16).
 - Starter story: field, button and option names in the tips and the stranger's entries are now
   italic instead of bold, which LeeAnn found distracting (2026-12-15). *Ground Rules* and *Read*
   in the opening entry are now marked too. The stranger's two bold quoted lines stay bold.
 - Starter story: the stranger's pass nudge posts in the feed channel instead of the story
   thread, since that is where the admin lands after Pass deletes their turn thread (2026-12-16).
+- Starter story: the "When you're ready, press Continue" line is a purple embed (with the button)
+  instead of small text, like the stranger's other messages (2026-12-16).
+- Starter story: the "The stranger just edited your entry!" tip is plain text at normal size,
+  not small text (2026-12-16).
+- Starter story: every tip is normal-size text now, not `-#` small text (the stays, edit,
+  pen-grab and help-line tips), and every tip has a blank line between paragraphs (2026-12-16).
+- Starter story: the admin's new turn thread is linked whenever the stranger sends them back to
+  it. The pen-grab tip opens with the link, and the pass nudge is followed by it. New key
+  `txtStarterStoryTurnThreadLink` (2026-12-16).
+- Starter story: Turn 5's feed-channel link has its own wording (`txtStarterStoryFeedLinkLast`),
+  so the two links don't read the same (LeeAnn, 2026-12-16).
+- Starter story: the stranger's Turn 3 entry lands 25 seconds after Continue, on an in-process
+  timer. It used to wait for the once-a-minute job poll (30 to 90 seconds, too long). The
+  `starterStrangerTurn` job stays as a backup 2 minutes out in case of a restart (2026-12-16).
+- txtStarterStoryTurn3: the stranger points at the Scene Break Divider before reacting to it,
+  LeeAnn's reorder for readers new to the system (2026-12-16). Turn 3's wording: "playful,
+  exaggerated frown", "There are a few ways to mend your work.", the friends/Hub reorder.
+- txtStarterStoryTurn5: the stranger visibly crosses the room to the pinboard, "peek behind the
+  curtain" replaces an American idiom, and "(*Metadata*)" names the tab (2026-12-16).
 
 ---
 
 ## 3.16.1 — 2026-12-15
 
 Guided starter story: the stranger stays and walks the admin who ran setup through a few turns.
-PATCH, proposed (LeeAnn, 2026-12-09: the walkthrough "doesn't need a full bump"), pending her OK.
+PATCH, approved by LeeAnn 2026-12-15.
 Wording is her approved script. See docs/plans/PLAN-guided-starter-story.md.
 
 ### Added

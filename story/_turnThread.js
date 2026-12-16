@@ -6,7 +6,7 @@ import { ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder
 import { getConfigValue, log, replaceTemplateVariables } from '../utilities.js';
 import { resolveFeedChannelId } from './_metadata.js';
 import { getActiveThreadId } from '../storybot.js';
-import { STORY_MODE, ENTRY_STATUS } from '../constants.js';
+import { STORY_MODE, ENTRY_STATUS, WRITER_STATUS } from '../constants.js';
 
 // Columns every caller below needs, in the shape NextTurn's own writer query returns, so the
 // same object can be passed to either path.
@@ -127,8 +127,33 @@ export async function postWelcomeMessage(connection, thread, writer, guildId, tu
   return message.id;
 }
 
+/** The people to add to a new turn thread: the writer, plus every other active writer when public. */
+export async function turnThreadMemberIds(connection, writer, isPrivateThread, botUserId) {
+  const ids = [String(writer.discord_user_id)];
+  if (!isPrivateThread) {
+    const [rows] = await connection.execute(
+      `SELECT discord_user_id FROM story_writer WHERE story_id = ? AND sw_status = ?`,
+      [writer.story_id, WRITER_STATUS.ACTIVE]
+    );
+    for (const r of rows) {
+      const id = String(r.discord_user_id);
+      if (!ids.includes(id)) ids.push(id);
+    }
+  }
+  return ids.filter((id) => id !== botUserId);
+}
+
+async function addTurnThreadMembers(connection, thread, writer, isPrivateThread, guild) {
+  const ids = await turnThreadMemberIds(connection, writer, isPrivateThread, guild?.client?.user?.id ?? null);
+  for (const id of ids) {
+    await thread.members.add(id).catch((err) =>
+      log(`openTurnThread: could not add ${id} to turn thread ${thread.id}, story ${writer.title} (${writer.story_id}): ${err?.message ?? err}`, { show: true, guildName: guild?.name }));
+  }
+  log(`openTurnThread: added ${ids.length} member(s) to ${isPrivateThread ? 'private' : 'public'} turn thread ${thread.id}, story ${writer.story_id}`, { show: false, guildName: guild?.name });
+}
+
 /**
- * Opens a turn thread on the story's feed channel, adds the writer when it is private, saves
+ * Opens a turn thread on the story's feed channel, adds its members (addTurnThreadMembers), saves
  * the thread id on the turn and posts the welcome. Used when a turn starts in normal or slow
  * mode, and when a quick mode turn switches to one of them mid-turn. Returns the thread.
  */
@@ -151,9 +176,11 @@ export async function openTurnThread(connection, guild, writer, turnId, turnNumb
     reason: `Turn thread for story ${writer.story_id}`
   });
 
-  if (isPrivateThread) {
-    await thread.members.add(writer.discord_user_id);
-  }
+  // Discord only lists a thread under its channel for people who have joined it, so the writer
+  // is always added, public or private. A public thread (story AND writer both public) also gets
+  // every other active writer in the story, so they can see it's there (LeeAnn, 2026-12-16). The
+  // bot's own id is skipped (the guided starter story's stranger writes under it).
+  await addTurnThreadMembers(connection, thread, writer, isPrivateThread, guild);
 
   await connection.execute(`UPDATE turn SET thread_id = ? WHERE turn_id = ?`, [thread.id, turnId]);
   log(`Turn thread created: turn ${turnId}, thread ${thread.id} (${isPrivateThread ? 'private' : 'public'}), story ${writer.title} (${writer.story_id}), writer ${writer.discord_display_name} (${writer.discord_user_id})`, { show: true, guildName: guild?.name });
