@@ -17,7 +17,7 @@ the admin's Turn 2 started.
    no longer leaves. It pins itself as Next Writer (`next_writer_id`) and posts its sign-up sheet
    (`txtStarterStoryStays`) plus tips with a link to the admin's turn thread. The story's Scene Break
    Divider is `cfgStarterStoryDivider`.
-2. **Admin passes Turn 2 without writing.** The stranger takes no turn. It posts a nudge
+2. **Admin passes Turn 2 without writing.** The stranger takes no turn. It posts a nudge in the feed channel
    (`txtStarterStoryPassFirst` the first time, `txtStarterStoryPassAgain` after) and the pen goes
    straight back to the admin, until they finalize.
 3. **Admin finalizes Turn 2.** The stranger gets Turn 3: a real turn with no thread and no timer.

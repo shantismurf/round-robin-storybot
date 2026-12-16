@@ -145,19 +145,24 @@ export async function playStrangerTurn(connection, interaction, writer, { deferA
   }
 }
 
-/** The stranger's nudge after a pass: the long one the first time, the short one after that. */
+/**
+ * The stranger's nudge after a pass: the long one the first time, the short one after that.
+ * Posted in the feed channel, not the story thread, because that is where the admin lands after
+ * Pass deletes their turn thread (LeeAnn, 2026-12-16).
+ */
 async function postPassNudge(connection, guild, storyId, tutorial) {
   const cfg = await loadConfig(connection, ['txtStarterStoryPassFirst', 'txtStarterStoryPassAgain', 'cfgStarterStoryLeavesColor'], guild.id, 'postPassNudge', guild.name);
   const passes = await countEndedTurns(connection, tutorial.adminWriterId);
   const story = await readStory(connection, storyId);
-  const thread = story && await fetchStoryThread(guild, story);
-  if (!thread) {
-    log(`postPassNudge failed for story ${storyId}: story thread not found`, { show: true, guildName: guild.name });
+  const feedChannelId = story && await resolveFeedChannelId(connection, guild.id, story.rating);
+  const feedChannel = feedChannelId ? await guild.channels.fetch(feedChannelId).catch(() => null) : null;
+  if (!feedChannel) {
+    log(`postPassNudge failed for story ${storyId}: feed channel ${feedChannelId} not found`, { show: true, guildName: guild.name });
     return;
   }
   const text = passes <= 1 ? cfg.txtStarterStoryPassFirst : cfg.txtStarterStoryPassAgain;
-  await thread.send({ embeds: [starterActionEmbed(text, cfg.cfgStarterStoryLeavesColor, guild.name)] });
-  log(`postPassNudge: story ${storyId}, pass ${passes} by ${tutorial.adminName}`, { show: false, guildName: guild.name });
+  await feedChannel.send({ embeds: [starterActionEmbed(text, cfg.cfgStarterStoryLeavesColor, guild.name)] });
+  log(`postPassNudge: story ${storyId}, pass ${passes} by ${tutorial.adminName}, nudge posted in feed channel ${feedChannelId}`, { show: false, guildName: guild.name });
 }
 
 /**
