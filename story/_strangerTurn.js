@@ -33,9 +33,12 @@ import {
 
 export const CONTINUE_BUTTON_PREFIX = 'story_starter_continue_';
 export const STRANGER_TURN_JOB = 'starterStrangerTurn';
-// The pause between the sleight of hand and the stranger's Turn 3 entry. The job runner polls
-// once a minute, so the entry lands 30 to 90 seconds after Continue.
-const STRANGER_TURN_DELAY_MS = 30 * 1000;
+// The pause between the sleight of hand and the stranger's Turn 3 entry (LeeAnn: 20 to 30
+// seconds). An in-process timer keeps it exact. The job is only a backup for a restart during the
+// pause, since the job runner polls once a minute. Whichever runs second finds the turn ended
+// (endTurnGuarded) and does nothing.
+const STRANGER_TURN_DELAY_MS = 25 * 1000;
+const STRANGER_TURN_BACKUP_MS = 2 * 60 * 1000;
 const SCENE_BREAK_MARKER = '[[break]]';
 
 /**
@@ -70,6 +73,11 @@ export function buildSignUpSheet(cfg, { strangerName, adminName, strangerTurn, a
 
 export function threadUrl(guildId, threadId) {
   return `https://discord.com/channels/${guildId}/${threadId}`;
+}
+
+/** The "Your turn thread just opened" line, linked to the admin's new turn thread. */
+function turnThreadLink(cfg, guildId, threadId) {
+  return replaceTemplateVariables(cfg.txtStarterStoryTurnThreadLink, { turn_thread_url: threadUrl(guildId, threadId) });
 }
 
 async function readStory(connection, storyId) {
@@ -109,7 +117,7 @@ export async function playStrangerTurn(connection, interaction, writer, { deferA
       const adminResult = await NextTurn(connection, interaction, tutorial.adminWriterId, { deferAnnouncement: true });
       if (!adminResult.success) return adminResult;
       const announce = async (conn) => {
-        await postPassNudge(conn, guild, storyId, tutorial);
+        await postPassNudge(conn, guild, storyId, tutorial, adminResult.threadId);
         await adminResult.announce(conn);
       };
       log(`Starter story ${storyId}: ${tutorial.adminName} (${tutorial.adminUserId}) passed before writing, the stranger handed the pen back`, { show: true, guildName });
@@ -135,7 +143,9 @@ export async function playStrangerTurn(connection, interaction, writer, { deferA
     const turnNumber = await getTurnNumber(connection, storyId);
     log(`Turn started: starter story ${writer.title} (${storyId}), turn ${turnNumber} (id ${turnId}), the stranger, waiting on Continue from ${tutorial.adminName} (${tutorial.adminUserId})`, { show: true, guildName });
 
-    const announce = (conn) => announceStrangerTurn(conn, guild, storyId, turnId, turnNumber, tutorial)
+    // Turn 5's feed link gets its own wording, so the two in the feed channel don't read the same
+    const isLast = strangerEntries >= 2;
+    const announce = (conn) => announceStrangerTurn(conn, guild, storyId, turnId, turnNumber, tutorial, isLast)
       .catch((err) => log(`playStrangerTurn: announcement failed for story ${storyId} turn ${turnId}: ${err?.stack ?? err}`, { show: true, guildName }));
     if (!deferAnnouncement) announce(connection);
     return { success: true, turnId, threadId: null, announce: deferAnnouncement ? announce : null };
@@ -150,8 +160,8 @@ export async function playStrangerTurn(connection, interaction, writer, { deferA
  * Posted in the feed channel, not the story thread, because that is where the admin lands after
  * Pass deletes their turn thread (LeeAnn, 2026-12-16).
  */
-async function postPassNudge(connection, guild, storyId, tutorial) {
-  const cfg = await loadConfig(connection, ['txtStarterStoryPassFirst', 'txtStarterStoryPassAgain', 'cfgStarterStoryLeavesColor'], guild.id, 'postPassNudge', guild.name);
+async function postPassNudge(connection, guild, storyId, tutorial, turnThreadId) {
+  const cfg = await loadConfig(connection, ['txtStarterStoryPassFirst', 'txtStarterStoryPassAgain', 'txtStarterStoryTurnThreadLink', 'cfgStarterStoryLeavesColor'], guild.id, 'postPassNudge', guild.name);
   const passes = await countEndedTurns(connection, tutorial.adminWriterId);
   const story = await readStory(connection, storyId);
   const feedChannelId = story && await resolveFeedChannelId(connection, guild.id, story.rating);
@@ -162,6 +172,12 @@ async function postPassNudge(connection, guild, storyId, tutorial) {
   }
   const text = passes <= 1 ? cfg.txtStarterStoryPassFirst : cfg.txtStarterStoryPassAgain;
   await feedChannel.send({ embeds: [starterActionEmbed(text, cfg.cfgStarterStoryLeavesColor, guild.name)] });
+  // Always link the turn thread when sending the admin back to it (LeeAnn, 2026-12-16)
+  if (turnThreadId) {
+    await feedChannel.send(turnThreadLink(cfg, guild.id, turnThreadId));
+  } else {
+    log(`postPassNudge failed for story ${storyId}: no turn thread id for ${tutorial.adminName}'s new turn, link not posted`, { show: true, guildName: guild.name });
+  }
   log(`postPassNudge: story ${storyId}, pass ${passes} by ${tutorial.adminName}, nudge posted in feed channel ${feedChannelId}`, { show: false, guildName: guild.name });
 }
 
@@ -169,9 +185,9 @@ async function postPassNudge(connection, guild, storyId, tutorial) {
  * The stranger's turn start: status post, the turn line, a link in the feed channel (where the
  * admin just was, in their turn thread) back to the story thread, and the Continue button there.
  */
-async function announceStrangerTurn(connection, guild, storyId, turnId, turnNumber, tutorial) {
+async function announceStrangerTurn(connection, guild, storyId, turnId, turnNumber, tutorial, isLast) {
   const cfg = await loadConfig(connection, [
-    'txtStoryThreadTurnStartSlow', 'txtStarterStoryFeedLink', 'txtStarterStoryContinue',
+    'txtStoryThreadTurnStartSlow', 'txtStarterStoryFeedLink', 'txtStarterStoryFeedLinkLast', 'txtStarterStoryContinue',
     'btnStarterStoryContinue', 'cfgStarterStoryLeavesColor',
   ], guild.id, 'announceStrangerTurn', guild.name);
   await updateStoryStatusMessage(connection, guild, storyId);
@@ -188,7 +204,7 @@ async function announceStrangerTurn(connection, guild, storyId, turnId, turnNumb
   const feedChannelId = await resolveFeedChannelId(connection, guild.id, story.rating);
   const feedChannel = feedChannelId ? await guild.channels.fetch(feedChannelId).catch(() => null) : null;
   if (feedChannel) {
-    const text = replaceTemplateVariables(cfg.txtStarterStoryFeedLink, { story_title: story.title, story_thread_url: threadUrl(guild.id, thread.id) });
+    const text = replaceTemplateVariables(isLast ? cfg.txtStarterStoryFeedLinkLast : cfg.txtStarterStoryFeedLink, { story_title: story.title, story_thread_url: threadUrl(guild.id, thread.id) });
     await feedChannel.send({ embeds: [starterActionEmbed(text, cfg.cfgStarterStoryLeavesColor, guild.name)] });
   } else {
     log(`announceStrangerTurn failed for story ${storyId}: feed channel ${feedChannelId} not found, no link back posted`, { show: true, guildName: guild.name });
@@ -197,7 +213,7 @@ async function announceStrangerTurn(connection, guild, storyId, turnId, turnNumb
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`${CONTINUE_BUTTON_PREFIX}${storyId}`).setLabel(cfg.btnStarterStoryContinue).setStyle(ButtonStyle.Primary)
   );
-  await thread.send({ content: cfg.txtStarterStoryContinue, components: [row] });
+  await thread.send({ embeds: [starterActionEmbed(cfg.txtStarterStoryContinue, cfg.cfgStarterStoryLeavesColor, guild.name)], components: [row] });
   log(`announceStrangerTurn: story ${storyId} turn ${turnId}, feed link and Continue posted for ${tutorial.adminName}`, { show: false, guildName: guild.name });
 }
 
@@ -287,8 +303,13 @@ async function playSleightOfHand(connection, interaction, storyId, turnId, tutor
 
   await connection.execute(
     `INSERT INTO job (job_type, payload, run_at, job_status, turn_id) VALUES (?, ?, ?, ?, ?)`,
-    [STRANGER_TURN_JOB, JSON.stringify({ storyId, guildId: guild.id, turnId }), new Date(Date.now() + STRANGER_TURN_DELAY_MS), JOB_STATUS.PENDING, turnId]
+    [STRANGER_TURN_JOB, JSON.stringify({ storyId, guildId: guild.id, turnId }), new Date(Date.now() + STRANGER_TURN_BACKUP_MS), JOB_STATUS.PENDING, turnId]
   );
+  const ctx = { guild, client: interaction.client };
+  setTimeout(() => {
+    finishStrangerTurn(connection, ctx, storyId, turnId)
+      .catch((err) => log(`playSleightOfHand: timed finish failed for story ${storyId} turn ${turnId}, the backup job will retry: ${err?.stack ?? err}`, { show: true, guildName: guild.name }));
+  }, STRANGER_TURN_DELAY_MS);
 
   const cfg = await loadConfig(connection, ['txtStarterStorySleight', 'txtStarterStorySleightTips', 'cfgStarterStoryLeavesColor'], guild.id, 'playSleightOfHand', guild.name);
   await interaction.channel.send({ embeds: [starterActionEmbed(cfg.txtStarterStorySleight, cfg.cfgStarterStoryLeavesColor, guild.name)] });
@@ -335,7 +356,8 @@ export async function finishStrangerTurn(connection, ctx, storyId, turnId) {
     entryText = await getConfigValue(txn, textKey, guild.id);
     if (entryText === textKey) throw new Error(`config not found: ${textKey}`);
 
-    strangerTurnNumber = await getTurnNumber(txn, storyId);
+    // getTurnNumber can come back as a string from the driver, and "3" + 1 is "31"
+    strangerTurnNumber = Number(await getTurnNumber(txn, storyId));
     const entryOrder = await nextEntryOrder(txn, storyId);
     await insertEntry(txn, { turnId, content: entryText, status: ENTRY_STATUS.CONFIRMED, entryOrder, guildName });
 
@@ -375,7 +397,7 @@ export async function finishStrangerTurn(connection, ctx, storyId, turnId) {
 
   if (stage === 'turn3') {
     const cfg = await loadConfig(connection, [
-      'txtStarterStoryPenGrab', 'txtStarterStoryPenGrabTips', 'txtStarterStorySignUpSheet', 'lblStatusNextWriter',
+      'txtStarterStoryPenGrab', 'txtStarterStoryPenGrabTips', 'txtStarterStoryTurnThreadLink', 'txtStarterStorySignUpSheet', 'lblStatusNextWriter',
       'cfgStarterStoryLeavesColor', 'cfgHubInviteUrl',
     ], guild.id, 'finishStrangerTurn', guildName);
     const sheet = buildSignUpSheet(cfg, {
@@ -383,7 +405,11 @@ export async function finishStrangerTurn(connection, ctx, storyId, turnId) {
       strangerTurn: strangerTurnNumber, adminTurn: strangerTurnNumber + 1,
     });
     await thread.send({ embeds: [starterActionEmbed(replaceTemplateVariables(cfg.txtStarterStoryPenGrab, { sign_up_sheet: sheet }), cfg.cfgStarterStoryLeavesColor, guildName)] });
-    await thread.send(replaceTemplateVariables(cfg.txtStarterStoryPenGrabTips, { hubInviteUrl: cfg.cfgHubInviteUrl }));
+    // The tips open with a link to the admin's new Turn 4 thread (LeeAnn, 2026-12-16)
+    const tips = replaceTemplateVariables(cfg.txtStarterStoryPenGrabTips, { hubInviteUrl: cfg.cfgHubInviteUrl });
+    const turnThreadId = nextTurnResult?.threadId;
+    if (!turnThreadId) log(`finishStrangerTurn failed for story ${storyId}: no turn thread id for ${tutorial.adminName}'s Turn 4, link not posted`, { show: true, guildName });
+    await thread.send(turnThreadId ? `${turnThreadLink(cfg, guild.id, turnThreadId)}\n\n${tips}` : tips);
   } else {
     await postStrangerExit(connection, guild, thread);
   }

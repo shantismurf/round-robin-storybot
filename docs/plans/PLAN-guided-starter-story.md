@@ -27,7 +27,7 @@ the admin's Turn 2 started.
 4. **Continue on Turn 3.** Sleight of hand: the stranger appends a `[[break]]` line to the admin's
    latest entry (an ordinary edit, saved in History under the stranger's name) and posts
    `txtStarterStorySleight` and its tips. The posted thread message is not changed, so the tips
-   point to `/story read`. A `starterStrangerTurn` job finishes the turn about 30 to 90 seconds later:
+   point to `/story read`. A `starterStrangerTurn` job finishes the turn 25 seconds later (a 2-minute backup job covers a restart):
    the Turn 3 entry, the admin's Turn 4, then the pen grab (`txtStarterStoryPenGrab`, sheet with
    the stranger pinned again) and its tips (Hub link).
 5. **Admin finalizes or passes Turn 4.** The stranger gets Turn 5, with the same feed link and
