@@ -33,6 +33,8 @@ the thing you will search for later is the old name.
 - Starter story: field, button and option names in the tips and the stranger's entries are now
   italic instead of bold, which LeeAnn found distracting (2026-12-15). *Ground Rules* and *Read*
   in the opening entry are now marked too. The stranger's two bold quoted lines stay bold.
+- Starter story: the stranger's pass nudge posts in the feed channel instead of the story
+  thread, since that is where the admin lands after Pass deletes their turn thread (2026-12-16).
 
 ---
 
