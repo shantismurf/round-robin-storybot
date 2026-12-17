@@ -35,6 +35,8 @@ the thing you will search for later is the old name.
   announcement deferred, and `handleJoinConfirm` posts the join line, the Turn 2 line, then the
   stranger's sign-up sheet and tips (`postStrangerStays`, new in `story/_strangerTurn.js`).
   Why: the burst of messages and the automatic turn thread at setup overwhelmed the admin.
+- Starter story title is now "The Fellowship of the Pen (tutorial)" (`txtStarterStoryTitle`), so
+  members browsing stories can tell it is the tutorial before they join.
 
 ## 3.16.2 — 2026-12-16
 
