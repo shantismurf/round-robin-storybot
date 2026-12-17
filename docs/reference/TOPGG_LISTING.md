@@ -17,34 +17,13 @@ Everything needed to edit the bot's top.gg listing. Update this file whenever th
 
 - **Short description** (under 140 characters):
   Run collaborative story writing events: everyone takes a turn adding to the tale, and the bot keeps track of everything else. (No AI)
-- **Long description** (Markdown, as on the listing 2026-12-17; based on the pinned Tumblr intro post):
-
-````markdown
-##  👋 Hi! This is Round Robin StoryBot, and it writes stories with your friends.
-- Well, technically your friends write the stories. The bot just holds the pen, passes it around the table, and nags gently when someone's been sitting on it for three days. (You know who you are.) This bot doesn't generate any content. That's on you.
-- It's a Discord bot for round robin story writing, and it's crazy fun. One writer posts their turn, the pen passes to the next, and by the end you've got a story none of you could have written alone, likely with at least one plot twist no one saw coming.
-
-### If you live on AO3, you'll feel at home here.
-- Every story gets a summary, rating, warnings, relationships, characters and freeform tags. Writers can suggest tags for a story and the story creator or a server admin approves them. Mature and Explicit stories can be kept to their own age-restricted channel, if you have a mixed server. Story chapters and series are planned for future development.
-
-### Your Turn, Your Room
-- For most stories when the pen comes to you, you'll get your own thread to draft your entry. Write as many posts as you need, edit, add a picture, start over, panic, recover—it's all good. Only the finished entry that you approve goes into the story.
-
-### No Blank Page Syndrome
-- Don't worry, the system starts with a story already on the table. Install the bot and run /storyadmin setup, and a hooded stranger in a rainy tavern will explain how everything works, then slide the quill across to you and vanish. Very dramatic. Then, the turn is yours. Continue the tale, or delete it and start your own. You have the power, Chosen One.
-
-*(The collaborative turn-based system is really great for authors with ADHD and/or writer's block, too!)*
-
-### Editing and Posting in Two Snaps
-- If you hate typos like we hate typos, you appreciate a good editing system. Round Robin StoryBot has several different ways to edit a finalized entry, including a one-entry or full-story export file so you can edit to your heart's delight and upload it all at once. When a story is done, you can export the whole thing as a tidy HTML file to keep, share, or post straight to AO3, with all the author and metadata information at your fingertips. There's even a work skin stylesheet you can apply to keep things looking tidy.
-
-## Start making stories with your server today!
-
----
-
-
-Note: the bot is currently configured in English only, but it's structured to support multiple languages, so if you are interested in porting it to your language, just let me know!
-````
+- **Long description:** styled HTML in [topgg-description.html](topgg-description.html) (final 2026-12-17).
+  Colors: page #ddcbb7, boxes #c2a78c, red #B71F1F (Tumblr brand red), text #2b1d12, Georgia serif.
+  Header photo is hotlinked from the Tumblr blog.
+  - **Paste it as ONE line.** top.gg turns every line break into a visible blank line, which adds
+    space inside every box that no margin or padding can remove. The file keeps line breaks for editing.
+    Flatten before pasting, e.g. `tr -d '\n' < topgg-description.html`.
+  - top.gg also overrides margins on `h1`-`h6` and `p`, so every heading and paragraph is a styled `div`.
 
 ## Slash commands
 

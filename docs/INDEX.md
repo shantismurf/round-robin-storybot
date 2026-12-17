@@ -99,7 +99,7 @@ Every file has a `Status` / `Created` / `Last Updated` (/ `Implemented`) header.
 | [HOSTING.md](reference/HOSTING.md) | Production hosting (Hetzner + Coolify): deploy, config, database, backups |
 | [DB-ACCESS.md](reference/DB-ACCESS.md) | Querying the production database from a laptop: MySQL Workbench over SSH, a read-only login, and the by-hand backup |
 | [PRIVACY_POLICY.md](reference/PRIVACY_POLICY.md) | User-facing Privacy Policy & ToS (canonical source is `privacy-policy.js`) |
-| [TOPGG_LISTING.md](reference/TOPGG_LISTING.md) | top.gg listing: install link, listing text, slash command array to paste |
+| [TOPGG_LISTING.md](reference/TOPGG_LISTING.md) | top.gg listing: install link, listing text (styled HTML in `topgg-description.html`), slash command array to paste |
 
 ---
 
