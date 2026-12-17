@@ -156,6 +156,31 @@ export async function playStrangerTurn(connection, interaction, writer, { deferA
 }
 
 /**
+ * The tutorial's start, on the starter story's first join: the stranger stays, pins up its
+ * sign-up sheet with the joiner's name (their turn 2), and the tips link their new turn thread.
+ * Called by handleJoinConfirm after the join line and the turn line.
+ */
+export async function postStrangerStays(connection, guild, storyId, { strangerName, adminName, turnThreadId }) {
+  const cfg = await loadConfig(connection, [
+    'txtStarterStoryStays', 'txtStarterStoryStaysTips', 'txtStarterStorySignUpSheet', 'lblStatusNextWriter', 'cfgStarterStoryLeavesColor',
+  ], guild.id, 'postStrangerStays', guild.name);
+  const story = await readStory(connection, storyId);
+  const thread = story && await fetchStoryThread(guild, story);
+  if (!thread) {
+    log(`postStrangerStays failed for story ${storyId}: story thread not found`, { show: true, guildName: guild.name });
+    return;
+  }
+  const sheet = buildSignUpSheet(cfg, { strangerName, adminName, strangerTurn: 1, adminTurn: 2 });
+  await thread.send({ embeds: [starterActionEmbed(replaceTemplateVariables(cfg.txtStarterStoryStays, { sign_up_sheet: sheet }), cfg.cfgStarterStoryLeavesColor, guild.name)] });
+  if (turnThreadId) {
+    await thread.send(replaceTemplateVariables(cfg.txtStarterStoryStaysTips, { turn_thread_url: threadUrl(guild.id, turnThreadId) }));
+  } else {
+    log(`postStrangerStays failed for starter story ${storyId}: no turn thread for ${adminName}'s turn, tips not posted`, { show: true, guildName: guild.name });
+  }
+  log(`postStrangerStays: starter story ${storyId}, sign-up sheet and tips posted for ${adminName}`, { show: false, guildName: guild.name });
+}
+
+/**
  * The stranger's nudge after a pass: the long one the first time, the short one after that.
  * Posted in the feed channel, not the story thread, because that is where the admin lands after
  * Pass deletes their turn thread (LeeAnn, 2026-12-16).
