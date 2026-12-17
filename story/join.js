@@ -1,3 +1,4 @@
+import { postStrangerStays } from './_strangerTurn.js';
 import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, MessageFlags } from 'discord.js';
 import { getConfigValue, log, sanitizeModalInput, replaceTemplateVariables, resolveStoryId, trimTrailingEmoji, logGuildEvent } from '../utilities.js';
 import { resolveGroundRules, parseGroundRulesText, effectiveGroundRulesText, buildGroundRulesEmbed } from './_groundRules.js';
@@ -320,9 +321,21 @@ export async function handleJoinConfirm(connection, interaction) {
   }
 
   const writerName = interaction.member?.displayName || interaction.user.displayName || interaction.user.username;
-  getConfigValue(connection, 'txtStoryThreadWriterJoin', guildId).then(template =>
+  const joinLine = getConfigValue(connection, 'txtStoryThreadWriterJoin', guildId).then(template =>
     postStoryThreadActivity(connection, interaction.guild, storyId, replaceTemplateVariables(template, { writer_name: writerName }))
   ).catch(error =>
     log(`handleJoinConfirm: failed to post thread activity for storyId=${storyId} user=${interaction.user.username}: ${error?.stack ?? error}`, { show: true, guildName: interaction?.guild?.name })
   );
+
+  // First join of the guided starter story: the join line, then their turn line, then the
+  // stranger's sign-up sheet and tips, in that order (StoryJoin held the turn announcement)
+  if (result.starterStart) {
+    try {
+      await joinLine;
+      if (result.starterStart.announce) await result.starterStart.announce(connection);
+      await postStrangerStays(connection, interaction.guild, storyId, result.starterStart);
+    } catch (error) {
+      log(`handleJoinConfirm: starter story tutorial start failed for storyId=${storyId} user=${interaction.user.username}: ${error?.stack ?? error}`, { show: true, guildName: interaction?.guild?.name });
+    }
+  }
 }

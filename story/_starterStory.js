@@ -47,7 +47,7 @@ export function pickStarterGroundRules(wantedCsv, vocabularyRules) {
   };
 }
 
-/** The CreateStory input for the starter story: the /story add defaults, slow mode, no reminders. */
+/** The CreateStory input for the starter story: the /story add defaults, slow mode, no reminders, waiting for one joiner. */
 export function buildStarterStoryInput(cfg, groundRuleSlugs, penName) {
   return {
     storyTitle: cfg.txtStarterStoryTitle,
@@ -59,7 +59,9 @@ export function buildStarterStoryInput(cfg, groundRuleSlugs, penName) {
     keepPrivate: STORY_DEFAULTS.keepPrivate,
     notificationPrefs: STORY_DEFAULTS.notifications ? 'dm' : 'mention',
     delayHours: null,
-    delayWriters: null,
+    // The stranger is writer 1, so the story waits for one person to join, and that person starts
+    // the guided tutorial (LeeAnn, 2026-12-16)
+    delayWriters: 2,
     orderType: STORY_DEFAULTS.orderType,
     showAuthors: STORY_DEFAULTS.showAuthors,
     maxWriters: STORY_DEFAULTS.maxWriters,
@@ -147,7 +149,7 @@ export async function createStarterStory(connection, interaction, { isFirstSetup
     }
 
     await setMarker(connection, guildId, result.storyId);
-    log(`createStarterStory: starter story ${result.storyId} created for guild ${guildId}, Turn 2 to ${interaction.user.tag}`, { show: true, guildName });
+    log(`createStarterStory: starter story ${result.storyId} created for guild ${guildId} by ${interaction.user.tag}'s setup, waiting for its first joiner`, { show: true, guildName });
   } catch (error) {
     await setMarker(connection, guildId, STARTER_MARKER.PENDING).catch(() => {});
     log(`createStarterStory failed for guild ${guildId} by ${interaction.user?.tag}: ${error?.stack ?? error}`, { show: true, guildName });

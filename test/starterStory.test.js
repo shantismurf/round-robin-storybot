@@ -42,13 +42,13 @@ describe('pickStarterGroundRules', () => {
 describe('buildStarterStoryInput', () => {
   const cfg = { txtStarterStoryTitle: 'The Fellowship of the Pen', txtStarterStorySummary: 'A summary' };
 
-  test('slow mode, reminders off, no delay, shared defaults otherwise', () => {
+  test('slow mode, reminders off, waits for one joiner, shared defaults otherwise', () => {
     const input = buildStarterStoryInput(cfg, ['a', 'b'], 'Admin');
     assert.equal(input.storyTitle, 'The Fellowship of the Pen');
     assert.equal(input.mode, STORY_MODE.SLOW);
     assert.equal(input.timeoutReminder, 0);
     assert.equal(input.delayHours, null);
-    assert.equal(input.delayWriters, null);
+    assert.equal(input.delayWriters, 2);
     assert.equal(input.orderType, STORY_DEFAULTS.orderType);
     assert.equal(input.rating, STORY_DEFAULTS.rating);
     assert.equal(input.penName, 'Admin');

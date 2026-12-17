@@ -1,12 +1,18 @@
 # Guided starter story ("the stranger stays")
 
-**Status:** Built 2026-12-15, PR open (3.16.1 proposed)
+**Status:** Shipped 3.16.1 / 3.16.2. 2026-12-17 change (Unreleased): invitation, see below
 **Created:** 2026-12-09
-**Last Updated:** 2026-12-15
+**Last Updated:** 2026-12-17
 
 Full plan and wording live in two Claude Docs, both approved by LeeAnn:
 - Plan (mechanics): https://claude.ai/artifact/H2Gkp9Nme95UCAJivPxWBc
 - Script (every line the bot posts): https://claude.ai/artifact/28qfJYwgpLoXEEnkqrs3yp
+
+**2026-12-17 change (LeeAnn): invitation instead of auto-join.** The setup admin is no longer
+added as a writer. The story is created Delayed (`delayWriters: 2`) with only the stranger. Under
+the stranger's entry, a purple embed (`txtStarterStoryInvite`) carries the Join button. The first
+person to join activates the story, gets Turn 2 and is "the admin" everywhere below. The stays
+embed and tips post after their join line and Turn 2 line (`postStrangerStays`).
 
 Builds on [PLAN-starter-story.md](PLAN-starter-story.md) (3.11.0), where the stranger left as soon as
 the admin's Turn 2 started.

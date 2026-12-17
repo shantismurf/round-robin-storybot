@@ -242,8 +242,10 @@ stay hidden until the Hub owner approves them.
   → storyadmin_setup_* modal → guild config saved
   → Save Settings, first setup only (no cfgStoryFeedChannelId yet), after the summary is sent:
     starter story (story/_starterStory.js, docs/plans/PLAN-starter-story.md). Slow mode, no
-    reminders. The Hooded Stranger's opening entry is Turn 1, the admin who saved is added and
-    gets Turn 2. Since 3.16.1 the stranger stays as a guide (docs/plans/PLAN-guided-starter-story.md):
+    reminders. The Hooded Stranger's opening entry is Turn 1. Since 2026-12-17 (Unreleased) the
+    story is created Delayed with only the stranger, and an invite embed with the Join button
+    sits under the entry. The admin is added to the story thread but not as a writer; the
+    first person to join gets Turn 2 and runs the tutorial ("that admin" below means them). Since 3.16.1 the stranger stays as a guide (docs/plans/PLAN-guided-starter-story.md):
     a pass before writing gets a nudge and the pen back; after the admin's Turn 2 the stranger
     takes Turn 3 (feed link back + Continue button, admin only; sleight of hand adds a scene
     break to their entry; Turn 3 entry about a minute later; pen grab), the admin gets Turn 4,
