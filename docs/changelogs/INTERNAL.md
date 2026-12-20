@@ -22,6 +22,20 @@ the thing you will search for later is the old name.
   `git fetch --unshallow` before any archaeology here, and check
   `git rev-parse --is-shallow-repository` before concluding anything is absent.
 
+## 3.16.3 — 2026-12-20
+
+The turn thread welcome post names the writer. Other writers are added to a new turn thread
+and get the welcome popup, and "Welcome to your turn thread" read as if it were their turn.
+PATCH, approved by LeeAnn 2026-12-20.
+
+### Changed
+
+- `txtNormalModeWelcome`, `txtNormalModeWelcomeNoMedia`, `txtSlowModeWelcome` and
+  `txtSlowModeWelcomeNoMedia` now open "Welcome to [writer_name]'s turn thread for ...".
+  `buildWelcomePost` (story/_turnThread.js) passes `writer_name` from the writer's display name,
+  the same source the story thread's "[writer_name]'s turn" posts use. The post is an embed,
+  so the name never pings.
+
 ## 3.16.2 — 2026-12-16
 
 Tutorial fixes from LeeAnn's first live run of the guided starter story, plus turn threads that
