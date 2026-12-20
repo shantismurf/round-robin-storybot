@@ -289,10 +289,6 @@ async function handleManageUserConfirm(connection, interaction) {
         if (!ended) {
           log(`handleManageUserConfirm: pause — turn ${activeTurnId} already ended (race), skipping thread cleanup/advance`, { show: true, guildName: interaction?.guild?.name });
         } else {
-          const threadDeleteAt = activeTurnThreadId
-            ? await endTurnThread(connection, interaction.guild, activeTurnThreadId, targetUserId, guildId)
-            : null;
-          await notifyTurnClosed(connection, interaction.guild, interaction.client, storyId, targetUserId, activeTurnThreadId, threadDeleteAt, { actorId: interaction.user.id });
           try {
             const nextWriterId = await PickNextWriter(connection, storyId);
             if (nextWriterId) {
@@ -308,6 +304,11 @@ async function handleManageUserConfirm(connection, interaction) {
           } catch (err) {
             log(`handleManageUserConfirm: could not advance turn after pause for story ${storyId}: ${err}`, { show: true, guildName: interaction?.guild?.name });
           }
+          // After the next turn opens, so the new thread exists before the old one closes
+          const threadDeleteAt = activeTurnThreadId
+            ? await endTurnThread(connection, interaction.guild, activeTurnThreadId, targetUserId, guildId)
+            : null;
+          await notifyTurnClosed(connection, interaction.guild, interaction.client, storyId, targetUserId, activeTurnThreadId, threadDeleteAt, { actorId: interaction.user.id });
         }
       }
       if (!pauseStatusRefreshed) {

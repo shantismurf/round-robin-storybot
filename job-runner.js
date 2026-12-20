@@ -285,8 +285,6 @@ async function handleTurnTimeout(connection, client, payload) {
   const ctx = await buildSyntheticContext(client, guildId);
   log(`Turn ${turnId} timed out for story ${storyId}`, { show: true, guildName: ctx.guild?.name });
 
-  await endTurnThread(connection, ctx.guild, activeTurn.thread_id, activeTurn.discord_user_id, guildId);
-
   const nextWriterId = await PickNextWriter(connection, storyId);
   if (nextWriterId) {
     const turnResult = await NextTurn(connection, ctx, nextWriterId);
@@ -296,6 +294,9 @@ async function handleTurnTimeout(connection, client, payload) {
   } else {
     log(`handleTurnTimeout: no eligible next writer for story ${storyId} after turn ${turnId} timed out — story has no active turn`, { show: true, guildName: ctx.guild?.name, hub: true });
   }
+
+  // After the next turn opens, so the new thread exists before the old one closes
+  await endTurnThread(connection, ctx.guild, activeTurn.thread_id, activeTurn.discord_user_id, guildId);
 
   // Activity log (fire-and-forget)
   getConfigValue(connection, 'txtStoryThreadTurnTimeout', guildId).then(template =>
