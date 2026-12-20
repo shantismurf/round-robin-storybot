@@ -24,8 +24,10 @@ the thing you will search for later is the old name.
 
 ## 3.16.3 — 2026-12-20
 
-The turn thread welcome post names the writer. Other writers are added to a new turn thread
-and get the welcome popup, and "Welcome to your turn thread" read as if it were their turn.
+The turn thread welcome post names the writer, and finished turn threads close after a
+1-minute countdown instead of vanishing. Other writers are added to a new turn thread and get
+the welcome popup, and "Welcome to your turn thread" read as if it were their turn. Deleting
+the finished thread on the spot also jumped the writer into the next one.
 PATCH, approved by LeeAnn 2026-12-20.
 
 ### Changed
@@ -35,6 +37,21 @@ PATCH, approved by LeeAnn 2026-12-20.
   `buildWelcomePost` (story/_turnThread.js) passes `writer_name` from the writer's display name,
   the same source the story thread's "[writer_name]'s turn" posts use. The post is an embed,
   so the name never pings.
+- Finished turn threads are no longer deleted the instant a turn ends. Deleting the thread a
+  writer is reading made the Discord app (seen on Android) jump them into the next writer's new
+  thread. `endTurnThread` now locks and archives the thread, posts `txtThreadScheduledDelete`
+  as a live countdown, and deletes it after 1 minute (in-process timer, with a `threadDelete`
+  job at 2 minutes as backup across a restart). Threads holding an unsaved draft keep the 24h
+  hold and Delete Now button. `txtThreadScheduledDelete` now goes through
+  `replaceTemplateVariables` instead of `.replace()`.
+- Finalize now closes its thread through `endTurnThread` (new `entrySaved` option skips the
+  draft check) instead of deleting it directly, so every path disposes of threads the same way.
+  Pass > Delete (`forceDelete`) gets the same 1-minute countdown.
+- Every path now opens the next turn before closing the old thread: turn timeout
+  (job-runner.js), admin Skip/Reassign (`skipActiveTurn` no longer touches the thread; the
+  caller calls `endTurnThread` after `NextTurn`), writer pause from `/mystory manage`, admin
+  pause, and writer removal/leave (`departWriter`). Finalize, Pass and Quick-mode confirm
+  already did. The turn-closed notice to the writer moves after the new turn too.
 
 ## 3.16.2 — 2026-12-16
 

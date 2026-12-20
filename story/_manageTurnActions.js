@@ -1,6 +1,6 @@
 import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, MessageFlags } from 'discord.js';
 import { getConfigValue, log, replaceTemplateVariables, discordTimestamp, configColor } from '../utilities.js';
-import { PickNextWriter, NextTurn, skipActiveTurn, postStoryThreadActivity } from './_turn.js';
+import { PickNextWriter, NextTurn, skipActiveTurn, endTurnThread, postStoryThreadActivity } from './_turn.js';
 import { notifyTurnWriter, notifyTurnClosed } from './_writerNotice.js';
 import { getActiveThreadId } from '../storybot.js';
 import { updateStoryStatusMessage } from './_storyStatus.js';
@@ -218,13 +218,12 @@ export async function handleTurnActionConfirm(connection, interaction) {
     if (action === 'skip') {
       const { activeTurn } = pending;
       log(`handleTurnActionConfirm: skip confirmed by ${interaction.user.username} — turnId=${activeTurn.turn_id} writer="${activeTurn.discord_display_name}" story=${storyId}`, { show: true, guildName: interaction?.guild?.name });
-      const ended = await skipActiveTurn(connection, interaction.guild, activeTurn.turn_id, activeTurn.thread_id, activeTurn.discord_user_id);
+      const ended = await skipActiveTurn(connection, interaction.guild, activeTurn.turn_id);
       if (!ended) {
         log(`handleTurnActionConfirm: skip no-op — turn ${activeTurn.turn_id} already ended for story ${storyId}`, { show: true, guildName: interaction?.guild?.name });
         await interaction.editReply({ content: await getConfigValue(connection, 'txtWriteTurnEnded', guildId), components: [] });
         return;
       }
-      notifyTurnClosed(connection, interaction.guild, interaction.client, storyId, activeTurn.discord_user_id, activeTurn.thread_id, ended.threadDeleteAt, { actorId: interaction.user.id });
       const nextWriterId = await PickNextWriter(connection, storyId);
       if (nextWriterId) {
         const turnResult = await NextTurn(connection, interaction, nextWriterId);
@@ -234,6 +233,9 @@ export async function handleTurnActionConfirm(connection, interaction) {
       } else {
         log(`handleTurnActionConfirm: no eligible next writer after admin skip for story ${storyId} — story has no active turn`, { show: true, guildName: interaction?.guild?.name, hub: true });
       }
+      // After the next turn opens, so the new thread exists before the old one closes
+      const threadDeleteAt = await endTurnThread(connection, interaction.guild, activeTurn.thread_id, activeTurn.discord_user_id, guildId);
+      notifyTurnClosed(connection, interaction.guild, interaction.client, storyId, activeTurn.discord_user_id, activeTurn.thread_id, threadDeleteAt, { actorId: interaction.user.id });
       await logAdminAction(connection, adminId, 'skip', storyId);
       log(`handleTurnActionConfirm: skip complete — story ${storyId} nextWriterId=${nextWriterId ?? 'none'}`, { show: true, guildName: interaction?.guild?.name });
       await interaction.editReply({ content: await getConfigValue(connection, 'txtAdminSkipSuccess', guildId), components: [] });
@@ -241,13 +243,12 @@ export async function handleTurnActionConfirm(connection, interaction) {
     } else if (action === 'reassign') {
       const { activeTurn, prevWriter } = pending;
       log(`handleTurnActionConfirm: reassign confirmed by ${interaction.user.username} — story ${storyId} prevWriter="${prevWriter.discord_display_name}" (${prevWriter.story_writer_id}) currentWriter="${activeTurn.current_writer_name}"`, { show: true, guildName: interaction?.guild?.name });
-      const ended = await skipActiveTurn(connection, interaction.guild, activeTurn.turn_id, activeTurn.thread_id, activeTurn.discord_user_id);
+      const ended = await skipActiveTurn(connection, interaction.guild, activeTurn.turn_id);
       if (!ended) {
         log(`handleTurnActionConfirm: reassign no-op — turn ${activeTurn.turn_id} already ended for story ${storyId}`, { show: true, guildName: interaction?.guild?.name });
         await interaction.editReply({ content: await getConfigValue(connection, 'txtWriteTurnEnded', guildId), components: [] });
         return;
       }
-      notifyTurnClosed(connection, interaction.guild, interaction.client, storyId, activeTurn.discord_user_id, activeTurn.thread_id, ended.threadDeleteAt, { actorId: interaction.user.id });
       await connection.execute(`UPDATE story SET next_writer_id = ? WHERE story_id = ?`, [prevWriter.story_writer_id, storyId]);
       const nextWriterId = await PickNextWriter(connection, storyId);
       if (nextWriterId) {
@@ -258,6 +259,9 @@ export async function handleTurnActionConfirm(connection, interaction) {
       } else {
         log(`handleTurnActionConfirm: no eligible next writer after admin reassign for story ${storyId} — story has no active turn`, { show: true, guildName: interaction?.guild?.name, hub: true });
       }
+      // After the next turn opens, so the new thread exists before the old one closes
+      const threadDeleteAt = await endTurnThread(connection, interaction.guild, activeTurn.thread_id, activeTurn.discord_user_id, guildId);
+      notifyTurnClosed(connection, interaction.guild, interaction.client, storyId, activeTurn.discord_user_id, activeTurn.thread_id, threadDeleteAt, { actorId: interaction.user.id });
       // Queue the original current writer to go after the reassigned turn
       await connection.execute(`UPDATE story SET next_writer_id = ? WHERE story_id = ?`, [activeTurn.story_writer_id ?? null, storyId]);
       await logAdminAction(connection, adminId, 'reassign', storyId);

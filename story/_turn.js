@@ -319,55 +319,92 @@ export async function deleteThreadAndAnnouncement(thread) {
   await thread.delete();
 }
 
+// How long a closed turn thread stays up, locked and archived with a countdown, before it is
+// deleted. Deleting the thread a writer is looking at makes the Discord client jump them to
+// another thread, often the next writer's new one (LeeAnn, 2026-12-20). A short wait lets the
+// new thread land in the sidebar while they are still reading the old one.
+const THREAD_CLOSE_DELAY_MS = 60 * 1000;
+// The job is only a backup for a restart during the wait, so it runs after the in-process timer.
+const THREAD_CLOSE_BACKUP_DELAY_MS = 2 * 60 * 1000;
+
 /**
- * endTurnThread — handles turn thread disposal after a turn ends by any means
- * (skip, timeout, close). Checks for writer-authored content and either
- * schedules a 24h deletion with a Delete Now button, or deletes immediately.
- * Safe to call with a null/undefined threadId — returns early if no thread.
+ * endTurnThread — the one place a turn thread is disposed of after its turn ends, by any means
+ * (finalize, pass, skip, timeout, pause, removal, close). Call it AFTER the next turn has been
+ * opened, so the new thread exists before the old one goes.
+ * - Unsaved writer content (and no entrySaved/forceDelete): kept 24h with a Delete Now button.
+ * - Otherwise: locked and archived with a countdown post, deleted after THREAD_CLOSE_DELAY_MS.
+ * entrySaved: the writer's posts are already in the story (Finalize), so skip the draft check.
+ * forceDelete: the writer chose Delete over the 24h preserve on Pass.
+ * Returns the 24h delete time when a draft is kept, or null otherwise (no draft to point at).
+ * Safe to call with a null/undefined threadId.
  */
-// Returns the scheduled delete time when the thread is kept 24h for the writer's draft, or null
-// when it was deleted (or there was none), so a caller can tell the writer where their work is.
-export async function endTurnThread(connection, guild, threadId, writerDiscordUserId, guildId, { forceDelete = false } = {}) {
+export async function endTurnThread(connection, guild, threadId, writerDiscordUserId, guildId, { forceDelete = false, entrySaved = false } = {}) {
+  log(`endTurnThread: entry threadId=${threadId} writer=${writerDiscordUserId} forceDelete=${forceDelete} entrySaved=${entrySaved}`, { show: false, guildName: guild?.name });
   if (!threadId) return null;
   try {
     const thread = await guild.channels.fetch(threadId).catch(() => null);
     if (!thread) return null;
-    if (forceDelete) {
-      await deleteThreadAndAnnouncement(thread);
-      log(`endTurnThread: thread ${threadId} force-deleted (writer chose Delete over the 24h preserve)`, { show: true, guildName: guild?.name });
-      return null;
+    if (!forceDelete && !entrySaved) {
+      const messages = await thread.messages.fetch({ limit: 50 });
+      const hasContent = messages.some(m => !m.author.bot && m.author.id === String(writerDiscordUserId));
+      if (hasContent) {
+        const deleteAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        const [scheduleMsg, btnDeleteLabel] = await Promise.all([
+          getConfigValue(connection, 'txtThreadScheduledDelete', guildId),
+          getConfigValue(connection, 'btnDeleteNow', guildId)
+        ]);
+        const row = new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`story_thread_delete_now_${threadId}`)
+            .setLabel(btnDeleteLabel)
+            .setStyle(ButtonStyle.Danger)
+        );
+        await thread.send({ content: replaceTemplateVariables(scheduleMsg, { relative_timestamp: discordTimestamp(deleteAt, 'R') }), components: [row] });
+        await connection.execute(
+          `INSERT INTO job (job_type, payload, run_at, job_status) VALUES (?, ?, ?, ?)`,
+          ['threadDelete', JSON.stringify({ threadId, guildId }), deleteAt, JOB_STATUS.PENDING]
+        );
+        await renameThreadPendingDeletion(connection, thread, threadId, guildId);
+        log(`endTurnThread: thread ${threadId} has draft content — scheduled delete at ${deleteAt.toISOString()}`, { show: true, guildName: guild?.name });
+        return deleteAt;
+      }
     }
-    const messages = await thread.messages.fetch({ limit: 50 });
-    const hasContent = messages.some(m => !m.author.bot && m.author.id === String(writerDiscordUserId));
-    if (hasContent) {
-      const deleteAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-      const relativeTs = `<t:${Math.floor(deleteAt.getTime() / 1000)}:R>`;
-      const [scheduleMsg, btnDeleteLabel] = await Promise.all([
-        getConfigValue(connection, 'txtThreadScheduledDelete', guildId),
-        getConfigValue(connection, 'btnDeleteNow', guildId)
-      ]);
-      const row = new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId(`story_thread_delete_now_${threadId}`)
-          .setLabel(btnDeleteLabel)
-          .setStyle(ButtonStyle.Danger)
-      );
-      await thread.send({ content: scheduleMsg.replace('[relative_timestamp]', relativeTs), components: [row] });
-      await connection.execute(
-        `INSERT INTO job (job_type, payload, run_at, job_status) VALUES (?, ?, ?, ?)`,
-        ['threadDelete', JSON.stringify({ threadId, guildId }), deleteAt, JOB_STATUS.PENDING]
-      );
-      await renameThreadPendingDeletion(connection, thread, threadId, guildId);
-      log(`endTurnThread: thread ${threadId} has draft content — scheduled delete at ${deleteAt.toISOString()}`, { show: true, guildName: guild?.name });
-      return deleteAt;
-    }
-    await deleteThreadAndAnnouncement(thread);
-    log(`endTurnThread: thread ${threadId} empty — deleted immediately`, { show: false, guildName: guild?.name });
+    await closeThreadAfterCountdown(connection, thread, guildId);
     return null;
   } catch (err) {
-    log(`endTurnThread failed for thread ${threadId}: ${err}`, { show: true, guildName: guild?.name });
+    log(`endTurnThread failed for thread ${threadId}: ${err?.stack ?? err}`, { show: true, guildName: guild?.name });
     return null;
   }
+}
+
+/**
+ * Posts the deletion countdown in a finished turn thread, locks and archives it, and deletes it
+ * after THREAD_CLOSE_DELAY_MS. A threadDelete job is queued a little later as a backup in case
+ * the bot restarts during the wait. Whichever runs second finds no thread and does nothing.
+ */
+async function closeThreadAfterCountdown(connection, thread, guildId) {
+  const guildName = thread.guild?.name;
+  const deleteAt = new Date(Date.now() + THREAD_CLOSE_DELAY_MS);
+  const scheduleMsg = await getConfigValue(connection, 'txtThreadScheduledDelete', guildId);
+  await thread.send(replaceTemplateVariables(scheduleMsg, { relative_timestamp: discordTimestamp(deleteAt, 'R') }))
+    .catch(err => log(`closeThreadAfterCountdown: countdown post failed for thread ${thread.id}: ${err?.message ?? err}`, { show: true, guildName }));
+  await thread.setLocked(true).catch(err => log(`closeThreadAfterCountdown: lock failed for thread ${thread.id}: ${err?.message ?? err}`, { show: true, guildName }));
+  await thread.setArchived(true).catch(err => log(`closeThreadAfterCountdown: archive failed for thread ${thread.id}: ${err?.message ?? err}`, { show: true, guildName }));
+  await connection.execute(
+    `INSERT INTO job (job_type, payload, run_at, job_status) VALUES (?, ?, ?, ?)`,
+    ['threadDelete', JSON.stringify({ threadId: thread.id, guildId }), new Date(Date.now() + THREAD_CLOSE_BACKUP_DELAY_MS), JOB_STATUS.PENDING]
+  );
+  log(`closeThreadAfterCountdown: thread ${thread.id} locked and archived, delete at ${deleteAt.toISOString()} (backup job queued)`, { show: true, guildName });
+  setTimeout(async () => {
+    const live = await thread.guild.channels.fetch(thread.id).catch(() => null);
+    if (!live) {
+      log(`closeThreadAfterCountdown: thread ${thread.id} already gone at countdown end`, { show: false, guildName });
+      return;
+    }
+    await deleteThreadAndAnnouncement(live)
+      .then(() => log(`closeThreadAfterCountdown: deleted thread ${thread.id}`, { show: true, guildName }))
+      .catch(err => log(`closeThreadAfterCountdown: delete failed for thread ${thread.id}, backup job will retry: ${err?.message ?? err}`, { show: true, guildName }));
+  }, THREAD_CLOSE_DELAY_MS);
 }
 
 /**
@@ -509,16 +546,11 @@ export async function departWriter(connection, ctx, storyId, writerId, discordUs
   const isLastWriter = remainingRows[0].count === 0;
 
   let turnEnded = false;
+  let endedThreadId = null;
   if (activeTurnRows.length > 0) {
     const { turn_id: turnId, thread_id: threadId } = activeTurnRows[0];
     turnEnded = await endTurnGuarded(connection, turnId);
-    let threadDeleteAt = null;
-    if (turnEnded && threadId) {
-      threadDeleteAt = await endTurnThread(connection, ctx.guild, threadId, discordUserId, ctx.guild.id);
-    }
-    if (turnEnded && notifyWriter) {
-      await notifyTurnClosed(connection, ctx.guild, ctx.client, storyId, discordUserId, threadId, threadDeleteAt, { actorId: ctx.user?.id });
-    }
+    if (turnEnded) endedThreadId = threadId;
   }
 
   await connection.execute(`UPDATE story_writer SET sw_status = ?, left_at = NOW() WHERE story_writer_id = ?`, [WRITER_STATUS.LEFT, writerId]);
@@ -539,6 +571,16 @@ export async function departWriter(connection, ctx, storyId, writerId, discordUs
       }
     } else {
       log(`departWriter: no eligible next writer after writer ${writerId} departed story ${storyId} — story has no active turn`, { show: true, guildName: ctx.guild?.name, hub: true });
+    }
+  }
+
+  // The old thread closes after the next turn opens, so the new thread exists before it goes
+  if (turnEnded) {
+    const threadDeleteAt = endedThreadId
+      ? await endTurnThread(connection, ctx.guild, endedThreadId, discordUserId, ctx.guild.id)
+      : null;
+    if (notifyWriter) {
+      await notifyTurnClosed(connection, ctx.guild, ctx.client, storyId, discordUserId, endedThreadId, threadDeleteAt, { actorId: ctx.user?.id });
     }
   }
 
@@ -566,22 +608,20 @@ export async function buildSyntheticContext(client, guildId) {
 }
 
 /**
- * skipActiveTurn — ends a turn as a skip, cancels its pending jobs, and ends its thread.
- * Shared by the admin Skip and Reassign turn actions so the skip logic lives in one place.
- * The thread goes through endTurnThread, like every other way a turn ends: if the writer
- * has written in it, it is kept for 24 hours so their draft is not lost. It used to be
- * deleted outright, which cost a writer their entry (2026-11-23).
+ * skipActiveTurn — ends a turn as a skip and cancels its pending jobs. Shared by the admin Skip
+ * and Reassign turn actions. Returns false when the turn had already ended.
+ * The caller closes the thread with endTurnThread AFTER opening the next turn, so the new thread
+ * exists before the old one goes. endTurnThread keeps a draft for 24 hours (a writer lost their
+ * entry to an outright delete here, 2026-11-23).
  */
-export async function skipActiveTurn(connection, guild, turnId, threadId, writerDiscordUserId) {
-  log(`skipActiveTurn: entry turnId=${turnId} threadId=${threadId} writer=${writerDiscordUserId}`, { show: false, guildName: guild?.name });
+export async function skipActiveTurn(connection, guild, turnId) {
+  log(`skipActiveTurn: entry turnId=${turnId}`, { show: false, guildName: guild?.name });
   const ended = await endTurnGuarded(connection, turnId);
   if (!ended) {
     log(`skipActiveTurn: turn ${turnId} already ended — skipping thread cleanup and turn advance`, { show: true, guildName: guild?.name });
     return false;
   }
-  const threadDeleteAt = await endTurnThread(connection, guild, threadId, writerDiscordUserId, guild.id);
-  // Truthy either way, so callers that only test `if (!ended)` are unaffected.
-  return { threadDeleteAt };
+  return true;
 }
 
 /**

@@ -306,9 +306,6 @@ export async function handlePanelPauseConfirm(connection, interaction) {
       if (!ended) {
         log(`handlePanelPauseConfirm: turn ${activeTurn.turn_id} already ended (race), skipping thread cleanup/advance`, { show: true, guildName: interaction?.guild?.name });
       } else {
-        if (activeTurn.thread_id) {
-          await endTurnThread(connection, interaction.guild, activeTurn.thread_id, userId, guildId);
-        }
         try {
           const nextWriterId = await PickNextWriter(connection, storyId);
           if (nextWriterId) {
@@ -323,6 +320,10 @@ export async function handlePanelPauseConfirm(connection, interaction) {
           }
         } catch (err) {
           log(`handlePanelPauseConfirm: failed to advance turn: ${err}`, { show: true, guildName: interaction?.guild?.name });
+        }
+        // After the next turn opens, so the new thread exists before the old one closes
+        if (activeTurn.thread_id) {
+          await endTurnThread(connection, interaction.guild, activeTurn.thread_id, userId, guildId);
         }
       }
     }
