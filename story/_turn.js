@@ -322,8 +322,9 @@ export async function deleteThreadAndAnnouncement(thread) {
 // How long a closed turn thread stays up, locked and archived with a countdown, before it is
 // deleted. Deleting the thread a writer is looking at makes the Discord client jump them to
 // another thread, often the next writer's new one (LeeAnn, 2026-12-20). A short wait lets the
-// new thread land in the sidebar while they are still reading the old one.
-const THREAD_CLOSE_DELAY_MS = 60 * 1000;
+// new thread land in the sidebar while they are still reading the old one. Kept under a minute
+// because the countdown is a Discord relative timestamp, which did not visibly tick at 60 seconds.
+const THREAD_CLOSE_DELAY_MS = 45 * 1000;
 // The job is only a backup for a restart during the wait, so it runs after the in-process timer.
 const THREAD_CLOSE_BACKUP_DELAY_MS = 2 * 60 * 1000;
 

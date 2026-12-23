@@ -25,6 +25,10 @@ the thing you will search for later is the old name.
 ## Unreleased
 
 ### Changed
+- Finished turn threads are deleted 45 seconds after the turn ends, down from 60
+  (`THREAD_CLOSE_DELAY_MS`, `story/_turn.js`). LeeAnn saw the countdown sit still in the live
+  test: Discord's relative timestamp did not visibly update at a 1-minute interval (LeeAnn,
+  2026-12-23, no bump).
 - Guided starter story is now an invitation (LeeAnn, 2026-12-17, no bump: a refinement of
   3.16.2). The setup admin is no longer joined as a writer automatically. The starter story is
   created delayed with the stranger as its only writer (`delayWriters: 2`), so the status post
