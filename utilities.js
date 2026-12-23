@@ -186,10 +186,13 @@ export function setTestMode(value) { _testMode = !!value; }
 
 let _hubLogClient = null;
 let _hubLogChannelId = null;
+let _hubLogPingUserId = null;
 
-export function setHubLogClient(client, channelId) {
+export function setHubLogClient(client, channelId, pingUserId = null) {
   _hubLogClient = client;
   _hubLogChannelId = channelId;
+  // A missing config key comes back as non-numeric text. Discord would reject the whole post.
+  _hubLogPingUserId = /^\d+$/.test(pingUserId ?? '') ? pingUserId : null;
 }
 
 const HUB_LOG_PATTERNS = [
@@ -204,11 +207,14 @@ function shouldPostToHub(message) {
   return HUB_LOG_PATTERNS.some(p => message.includes(p));
 }
 
-function postToHubChannel(message) {
+function postToHubChannel(message, ping = false) {
   if (!_hubLogClient || !_hubLogChannelId) return;
   const text = typeof message === 'string' ? message : String(message);
   _hubLogClient.channels.fetch(_hubLogChannelId)
-    .then(channel => channel.send(text.slice(0, 2000)))
+    .then(channel => channel.send(ping && _hubLogPingUserId
+      // Only this user can be pinged, whatever the text (a server name, say) contains
+      ? { content: `<@${_hubLogPingUserId}> ${text}`.slice(0, 2000), allowedMentions: { users: [_hubLogPingUserId] } }
+      : text.slice(0, 2000)))
     .catch(() => {});
 }
 
@@ -243,9 +249,10 @@ export async function postFirstMinutesCapture(guildId, guildName, lines, minutes
  *   log(["Label", dataArray, { detail: 'obj' }], { show: true });
  *
  * Hub log: fires automatically when show:true and the message matches a known
- * error/problem pattern, or when hub:true is passed explicitly.
+ * error/problem pattern, or when hub:true is passed explicitly. ping:true also @mentions
+ * cfgHubLogPingUserId on that hub post.
  */
-export function log(content, { show = false, guildName = null, hub = false } = {}) {
+export function log(content, { show = false, guildName = null, hub = false, ping = false } = {}) {
   if (!_testMode && !show) return;
 
   const guildTag = guildName ? ` (${guildName})` : '';
@@ -287,7 +294,7 @@ export function log(content, { show = false, guildName = null, hub = false } = {
   // Post to hub log channel if explicitly flagged or message matches error patterns
   if (show && (hub || shouldPostToHub(content))) {
     const guildPrefix = guildName ? `(${guildName}) ` : '';
-    postToHubChannel(`${guildPrefix}${typeof content === 'string' ? content : '[non-string log]'}`);
+    postToHubChannel(`${guildPrefix}${typeof content === 'string' ? content : '[non-string log]'}`, ping);
   }
 }
 

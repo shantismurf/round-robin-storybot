@@ -157,7 +157,8 @@ async function main() {
     log(`Installed on ${client.guilds.cache.size} server(s):\n${guildList}`, { show: true });
 
     const hubLogChannelId = await getConfigValue(connection, 'cfgHubLogChannelId');
-    setHubLogClient(client, hubLogChannelId);
+    const hubLogPingUserId = await getConfigValue(connection, 'cfgHubLogPingUserId');
+    setHubLogClient(client, hubLogChannelId, hubLogPingUserId);
     const { version } = JSON.parse(fs.readFileSync('./package.json', 'utf8'));
     log(`✅ Bot online — v${version} on ${client.guilds.cache.size} server(s)`, { show: true, hub: true });
     log('Round Robin StoryBot engine initialized', { show: true });
@@ -171,7 +172,7 @@ async function main() {
     // Started before the first log line so the capture includes it
     startFirstMinutesCapture(guild.id, guild.name, (id, name, lines) =>
       postFirstMinutesCapture(id, name, lines, FIRST_MINUTES_CAPTURE_MINUTES));
-    log(`Bot added to guild ${guild.name} (${guild.id})`, { show: true, hub: true });
+    log(`Bot added to guild ${guild.name} (${guild.id})`, { show: true, hub: true, ping: true });
     await logGuildEvent(connection, guild.id, 'guild_joined');
     await scheduleOnboardingReminders(connection, guild.id, guild.joinedAt).catch(err =>
       log(`scheduleOnboardingReminders failed for guild ${guild.id}: ${err?.stack ?? err}`, { show: true })

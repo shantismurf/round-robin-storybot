@@ -206,7 +206,7 @@ Unique constraint on `(job_type, guild_id, window_key)` — duplicate insert fai
 | Function | Purpose |
 |----------|---------|
 | `getConfigValue(conn, key, guildId)` | Config string lookup with guild override; logs on miss |
-| `log(content, { show, guildName })` | Unified logger; `show: false` = test-mode only |
+| `log(content, { show, guildName, hub, ping })` | Unified logger; `show: false` = test-mode only; `hub: true` also posts to Hub #logs; `ping: true` @mentions `cfgHubLogPingUserId` on that post (new installs only) |
 | `validateStoryAccess(conn, storyId, guildId)` | Checks story exists, belongs to guild, is active |
 | `validateActiveWriter(conn, userId, storyId)` | Checks user holds the current turn |
 | `hasManageServer(interaction)` | **Server Admin**, the higher level: holds Manage Server. Single definition — `hasTier1Access()` in `commands/_storyadminSetup.js` delegates here. Administrator satisfies it (discord.js `has()` defaults `checkAdmin=true`) |

@@ -99,6 +99,7 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('cfgHubInviteUrl', 'https://discord.gg/hKH9G5XFpJ', 'en', 1),
 ('cfgHubFaqChannelId', '1499454495044927739', 'en', 1),
 ('cfgHubLogChannelId', '1505941432370724864', 'en', 1),
+('cfgHubLogPingUserId', '426071848342781963', 'en', 1),
 ('cfgHubAnnouncementsChannelId', '1498673028203286681', 'en', 1),
 ('cfgHubRulesChannelId', '1499435586740682772', 'en', 1),
 ('cfgHubSupportChannelId', '1498673028203286684', 'en', 1),
