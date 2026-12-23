@@ -1,6 +1,6 @@
 import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from 'discord.js';
 import { getConfigValue, log, replaceTemplateVariables, checkIsAdmin, logGuildEvent } from '../utilities.js';
-import { PickNextWriter, NextTurn, deleteThreadAndAnnouncement, endTurnGuarded } from './_turn.js';
+import { PickNextWriter, NextTurn, endTurnThread, endTurnGuarded } from './_turn.js';
 import { getActiveThreadId } from '../storybot.js';
 import { buildEntryPages, buildEntryEmbed, postEntryToThread, stepImagePage, ENTRY_FOOTER_KEYS } from './_entryRenderer.js';
 import { resolveMentionsToPlainText } from './_entryMarkup.js';
@@ -421,8 +421,9 @@ export async function doFinalizeEntry(connection, interaction, storyId, writerId
 
     pendingPreviewData.delete(interaction.user.id);
     await interaction.editReply({ content: await getConfigValue(connection, 'txtEntryFinalized', interaction.guild.id), components: [] });
-    log(`doFinalizeEntry: complete — deleting turn thread ${turn.thread_id}`, { show: true, guildName: interaction?.guild?.name });
-    await deleteThreadAndAnnouncement(thread);
+    log(`doFinalizeEntry: complete — closing turn thread ${turn.thread_id}`, { show: true, guildName: interaction?.guild?.name });
+    // The entry is saved, so no 24h draft hold: the thread gets the short countdown instead.
+    await endTurnThread(connection, interaction.guild, turn.thread_id, writerId, interaction.guild.id, { entrySaved: true });
 
   } catch (error) {
     log(`doFinalizeEntry failed: ${error}`, { show: true, guildName: interaction?.guild?.name });

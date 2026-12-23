@@ -10,6 +10,7 @@ work — see [plans/PLAN-sequencing-and-priorities.md](plans/PLAN-sequencing-and
 
 # Pending
 
+- **Remove `/storyadmin faqsync`** — 2026-12-17, LeeAnn: no longer needed, since FAQ posts sync on every deploy (`deploy.js` calls `syncFaqPosts`). Remove the subcommand from `commands/storyadmin.js`, its help/config keys and `test/faqSyncConfig.test.js` coverage as needed, with an INTERNAL.md entry (Removed, with why). No bump.
 - **Follow a story (idea)** — 2026-12-16, LeeAnn: let non-writers follow a story, e.g. get added to its public turn threads and story thread. Explore later. For now, public turn threads add only the story's active writers.
 - **FFF gap prompts** — 2026-12-09. `db/prompt_files/fff.json` is missing 22 early prompts (#36 to #98) and #152. LeeAnn runs `fetch-fff-gaps.mjs` (project files), then they go into fff.json and a Redeploy. #1 to #29 are lost with the old blog.
 - **Story thread announcements update** — LeeAnn, 2026-11-19. The activity log (added in `31753fc`, March 2026) posts turn start, skip, timeout, writer join and admin removal to the story thread. Add the relevant status changes it misses:

@@ -62,6 +62,7 @@ export async function buildWelcomePost(connection, writer, guildId, turnEndsAt) 
     story_title: writer.title,
     story_id: writer.guild_story_id,
     story_thread_link: storyThreadLink,
+    writer_name: writer.discord_display_name,
   };
   if (!isSlowMode && turnEndsAt) {
     const unixTs = Math.floor(new Date(turnEndsAt).getTime() / 1000);
