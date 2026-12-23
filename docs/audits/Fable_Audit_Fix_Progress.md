@@ -485,7 +485,8 @@ root — so the explicit glob is load-bearing, not stylistic).
 
 User approved including these in scope, but they were not reached this session — the
 constants sweep and its cleanup took longer than planned once the two sweep agents' gaps
-had to be manually closed. Both remain open:
+had to be manually closed. 2.4 remains open; 1.23 was fixed 2026-12-23
+(`story/_threadMessages.js`):
 - **1.23** — `messages.fetch({ limit: 100/50 })` caps in `_writeFinalize.js`/`_turn.js`
   silently drop content past the cap for very long turns. Needs pagination via discord.js's
   `before`/`after` cursor, with care taken since draft-detection and entry-composition call

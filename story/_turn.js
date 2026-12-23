@@ -4,6 +4,7 @@ import { resolveFeedChannelId } from './_metadata.js';
 import { getActiveThreadId } from '../storybot.js';
 import { updateStoryStatusMessage } from './_storyStatus.js';
 import { openTurnThread } from './_turnThread.js';
+import { hasWriterMessages } from './_threadMessages.js';
 import { scheduleTurnJobs } from './_turnRetime.js';
 import { notifyTurnClosed } from './_writerNotice.js';
 import { STORY_STATUS, TURN_STATUS, JOB_STATUS, WRITER_STATUS, STORY_MODE, ENTRY_STATUS } from '../constants.js';
@@ -350,8 +351,7 @@ export async function endTurnThread(connection, guild, threadId, writerDiscordUs
     const thread = await guild.channels.fetch(threadId).catch(() => null);
     if (!thread) return null;
     if (!forceDelete && !entrySaved) {
-      const messages = await thread.messages.fetch({ limit: 50 });
-      const hasContent = messages.some(m => !m.author.bot && m.author.id === String(writerDiscordUserId));
+      const hasContent = await hasWriterMessages(thread, writerDiscordUserId);
       if (hasContent) {
         const deleteAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
         const [scheduleMsg, btnDeleteLabel] = await Promise.all([
