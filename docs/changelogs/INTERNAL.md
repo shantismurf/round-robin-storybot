@@ -22,20 +22,6 @@ the thing you will search for later is the old name.
   `git fetch --unshallow` before any archaeology here, and check
   `git rev-parse --is-shallow-repository` before concluding anything is absent.
 
-## Unreleased
-
-### Added
-- `story/_threadMessages.js`: `fetchWriterMessages` (all of a writer's posts in a thread, oldest
-  first) and `hasWriterMessages` (is there a draft, stops at the first match). Both read a thread
-  in batches of 100 until it is finished.
-
-### Fixed
-- Finalize dropped the start of an entry when the turn thread held more than 100 messages,
-  because it fetched one batch of 100 (`story/_writeFinalize.js`: preview, confirm and save).
-- The draft check at turn end (`endTurnThread`) and on the Skip button (`handleSkipTurn`) looked
-  at only the newest 50 messages, so an older draft could miss its 24-hour hold.
-  Fable Audit 1.23 (LeeAnn, 2026-12-23).
-
 ## 3.16.5 — 2026-12-23
 
 Writers who leave a story can rejoin it, and writers who are removed can't. Until now both were
@@ -79,6 +65,11 @@ The starter story waits for its first joiner, finished turn threads close a litt
 three small fixes to joining, the new story announcement and `/storyadmin`.
 PATCH, approved by LeeAnn 2026-12-23.
 
+### Added
+- `story/_threadMessages.js`: `fetchWriterMessages` (all of a writer's posts in a thread, oldest
+  first) and `hasWriterMessages` (is there a draft, stops at the first match). Both read a thread
+  in batches of 100 until it is finished.
+
 ### Changed
 - Finished turn threads are deleted 45 seconds after the turn ends, down from 60
   (`THREAD_CLOSE_DELAY_MS`, `story/_turn.js`). LeeAnn saw the countdown sit still in the live
@@ -104,6 +95,12 @@ PATCH, approved by LeeAnn 2026-12-23.
 - Clicking Join on a story you are already in replied "✅ Joined", which read like a success.
   `validateJoinEligibility` returned the `/story list` status label (`txtMemberStatusJoined`); it
   now returns `txtAlreadyJoined`, reworded to "You've already joined this story!".
+- Finalize dropped the start of an entry when the turn thread held more than 100 messages,
+  because it fetched one batch of 100 (`story/_writeFinalize.js`: preview, confirm and save).
+- The draft check at turn end (`endTurnThread`) and on the Skip button (`handleSkipTurn`) looked
+  at only the newest 50 messages, so an older draft could miss its 24-hour hold. Fable Audit 1.23.
+  Both fetch fixes merged after 3.16.5 (PR #129) but count as part of this version (LeeAnn,
+  2026-12-23).
 
 ### Removed
 - `/storyadmin faqsync`, with its three reply strings (`txtHelpFaqSyncSuccess`,
