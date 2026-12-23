@@ -7,6 +7,7 @@ import { updateStoryStatusMessage } from './_storyStatus.js';
 import { postStoryThreadActivity } from './_turn.js';
 import { postStoryFeedJoinAnnouncement } from '../announcements.js';
 import { STORY_STATUS, WRITER_STATUS } from '../constants.js';
+import { joinRefusalKey } from './_metadata.js';
 
 // Pending join sessions keyed by userId
 export const pendingJoinData = new Map();
@@ -56,17 +57,21 @@ export async function validateJoinEligibility(connection, storyId, guildId, user
       };
     }
 
-    // Check if user already joined
+    // Check if user is or was in the story. Someone who left may rejoin, anyone else is told why not.
     const [existingWriter] = await connection.execute(`
-      SELECT story_writer_id FROM story_writer
-      WHERE story_id = ? AND discord_user_id = ? AND sw_status = ?
-    `, [storyId, userId, WRITER_STATUS.ACTIVE]);
+      SELECT story_writer_id, sw_status, pen_name FROM story_writer
+      WHERE story_id = ? AND discord_user_id = ?
+    `, [storyId, userId]);
+    const formerWriter = existingWriter[0] ?? null;
+    log(`validateJoinEligibility: storyId=${storyId} user=${userId} existing writer status=${formerWriter?.sw_status ?? 'none'}`, { show: false });
 
-    if (existingWriter.length > 0) {
-      return { success: false, error: await getConfigValue(connection,'txtAlreadyJoined', guildId) };
+    const refusalKey = formerWriter ? joinRefusalKey(formerWriter.sw_status) : null;
+    if (refusalKey) {
+      log(`validateJoinEligibility: user ${userId} can't join story ${storyId} (${refusalKey})`, { show: true });
+      return { success: false, error: await getConfigValue(connection, refusalKey, guildId) };
     }
 
-    return { success: true, story };
+    return { success: true, story, formerWriter };
 
   } finally {
     // Connection is persistent, no need to release
@@ -158,7 +163,9 @@ export async function handleJoin(connection, interaction, buttonStoryId = null) 
     }
 
     log(`handleJoin: building embed`, { show: false, guildName: interaction?.guild?.name });
-    const existingPenName = await getPreviousPenName(connection, interaction.user.id);
+    // A returning writer starts from the name they used in this story, since changing it also
+    // changes the credit on their past turns.
+    const existingPenName = joinInfo.formerWriter?.pen_name || await getPreviousPenName(connection, interaction.user.id);
     const displayName = interaction.member?.displayName || interaction.user.displayName || interaction.user.username;
     const state = { storyId, guildId, storyTitle: joinInfo.story.title, groundRules: joinInfo.story.ground_rules, privacy: 'public', notificationPrefs: 'dm', penName: existingPenName, displayName };
     pendingJoinData.set(interaction.user.id, state);

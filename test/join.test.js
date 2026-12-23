@@ -50,11 +50,33 @@ describe('validateJoinEligibility', () => {
   test('rejects a user who already has an active writer row', async () => {
     const conn = makeFakeConnection([
       [{ story_id: 1, story_status: 1, allow_joins: 1, max_writers: null, current_writers: 2 }],
-      [{ story_writer_id: 55 }], // existing writer row
+      [{ story_writer_id: 55, sw_status: 1 }], // existing writer row
       [{ config_value: 'Already joined' }],
     ]);
     const result = await validateJoinEligibility(conn, 1, 1, 'user1');
     assert.equal(result.success, false);
+  });
+
+  for (const [label, status] of [['paused', 2], ['removed', 3]]) {
+    test(`rejects a ${label} writer before the form opens`, async () => {
+      const conn = makeFakeConnection([
+        [{ story_id: 1, story_status: 1, allow_joins: 1, max_writers: null, current_writers: 2 }],
+        [{ story_writer_id: 55, sw_status: status, pen_name: 'Ana' }],
+        [{ config_value: 'No' }],
+      ]);
+      const result = await validateJoinEligibility(conn, 1, 1, 'user1');
+      assert.equal(result.success, false);
+    });
+  }
+
+  test('lets a writer who left rejoin, and returns their old row', async () => {
+    const conn = makeFakeConnection([
+      [{ story_id: 1, story_status: 1, allow_joins: 1, max_writers: 5, current_writers: 2 }],
+      [{ story_writer_id: 55, sw_status: 0, pen_name: 'Ana' }],
+    ]);
+    const result = await validateJoinEligibility(conn, 1, 1, 'user1');
+    assert.equal(result.success, true);
+    assert.equal(result.formerWriter.pen_name, 'Ana');
   });
 
   test('succeeds when all conditions are met', async () => {

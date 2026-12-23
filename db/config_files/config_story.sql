@@ -47,6 +47,7 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('txtJoinStoryFull', '❌ This story has reached its maximum of [max_writers] writers.', 'en', 1),
 ('txtJoinNotAllowed', '❌ This story does not allow new writers to join after it has started.', 'en', 1),
 ('txtJoinStoryClosed', '❌ This story is closed and not accepting new writers.', 'en', 1),
+('txtJoinRemoved', '❌ You were removed from this story and can''t rejoin it.', 'en', 1),
 ('txtJoinFormFailed', 'Failed to open join form. Please try again.', 'en', 1),
 ('txtJoinProcessFailed', 'Failed to process join request. Please try again.', 'en', 1),
 ('txtJoinPrivacyPlaceholder', 'Enter: public or private', 'en', 1),

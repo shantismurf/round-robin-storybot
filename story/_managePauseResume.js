@@ -4,10 +4,10 @@ import { loadActiveTurnContext, refreshWelcomePost } from './_turnThread.js';
 import { scheduleTurnJobs } from './_turnRetime.js';
 import { updateStoryStatusMessage } from './_storyStatus.js';
 import { isRestricted } from './_metadata.js';
-import { getActiveThreadId } from '../storybot.js';
+import { getActiveThreadId, StoryJoin } from '../storybot.js';
 import { postStoryThreadActivity } from './_turn.js';
 import { notifyTurnWriter } from './_writerNotice.js';
-import { STORY_STATUS, TURN_STATUS, JOB_STATUS, STORY_MODE } from '../constants.js';
+import { STORY_STATUS, TURN_STATUS, JOB_STATUS, STORY_MODE, WRITER_STATUS } from '../constants.js';
 
 export async function applyPauseActions(connection, interaction, state) {
   const [activeTurnRows] = await connection.execute(
@@ -218,6 +218,41 @@ export async function handleTogglePauseResume(connection, interaction, state) {
   log(`handleTogglePauseResume: story ${state.storyId} status set to ${newStatus}`, { show: true, guildName: interaction?.guild?.name });
 }
 
+/**
+ * A story reopened with no active writers has nobody to give a turn to, so whoever reopened it is
+ * added as a writer and takes the turn (LeeAnn, 2026-12-23). They skip the join form: an old writer
+ * row keeps its settings, a new one gets the form's defaults. Works whatever their old status was
+ * and with joins closed. Returns their story_writer_id, or null when someone is still active or
+ * adding them failed.
+ */
+export async function addReopenerIfEmpty(connection, interaction, storyId) {
+  const [writers] = await connection.execute(
+    `SELECT discord_user_id, sw_status, pen_name, turn_privacy, notification_prefs FROM story_writer WHERE story_id = ?`,
+    [storyId]
+  );
+  if (writers.some(w => w.sw_status === WRITER_STATUS.ACTIVE)) return null;
+
+  const { user, guild } = interaction;
+  const own = writers.find(w => String(w.discord_user_id) === user.id);
+  const joined = await StoryJoin(connection, interaction, {
+    penName: own?.pen_name || null,
+    writerTurnPrivacy: own?.turn_privacy ?? 0,
+    notificationPrefs: own?.notification_prefs ?? 'dm',
+    anyStatus: true,
+  }, storyId);
+  if (!joined.success) {
+    log(`addReopenerIfEmpty failed for story ${storyId} user ${user.username} (${user.id}): ${joined.error}`, { show: true, guildName: guild?.name, hub: true });
+    return null;
+  }
+  // A Next Writer pinned before everyone left would take the turn after this one
+  await connection.execute(`UPDATE story SET next_writer_id = NULL WHERE story_id = ?`, [storyId]);
+  log(`addReopenerIfEmpty: story ${storyId} had no active writers, ${user.username} (${user.id}) added as writer ${joined.storyWriterId}`, { show: true, guildName: guild?.name });
+
+  const template = await getConfigValue(connection, 'txtStoryThreadWriterJoin', guild.id);
+  await postStoryThreadActivity(connection, guild, storyId, replaceTemplateVariables(template, { writer_name: joined.displayName }));
+  return joined.storyWriterId;
+}
+
 export async function handleReopenStory(connection, interaction, state) {
   log(`handleReopenStory entry storyId=${state.storyId} user=${interaction.user.username}`, { show: true, guildName: interaction?.guild?.name });
   // Already deferred when it runs right after Save (the unsaved-changes prompt's Save and ... button).
@@ -251,7 +286,8 @@ export async function handleReopenStory(connection, interaction, state) {
       log(`handleReopenStory: could not update story thread title for story ${state.storyId}: ${err}`, { show: true, guildName: interaction?.guild?.name });
     }
 
-    const nextWriterId = await PickNextWriter(connection, state.storyId);
+    const addedWriterId = await addReopenerIfEmpty(connection, interaction, state.storyId);
+    const nextWriterId = addedWriterId ?? await PickNextWriter(connection, state.storyId);
     if (nextWriterId) {
       const turnResult = await NextTurn(connection, interaction, nextWriterId);
       if (!turnResult.success) {

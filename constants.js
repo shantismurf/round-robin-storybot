@@ -25,10 +25,14 @@ export const JOB_STATUS = Object.freeze({
 });
 
 export const WRITER_STATUS = Object.freeze({
-  LEFT: 0,
+  LEFT: 0,     // left on their own, or swept after leaving the server: may rejoin
   ACTIVE: 1,
   PAUSED: 2,
+  REMOVED: 3,  // removed by an admin or the story's creator: may not rejoin
 });
+
+// Everyone who used to be in a story, however they went. Their entries keep their credit.
+export const FORMER_WRITER_STATUSES = Object.freeze([WRITER_STATUS.LEFT, WRITER_STATUS.REMOVED]);
 
 export const ENTRY_STATUS = Object.freeze({
   PENDING: 'pending',

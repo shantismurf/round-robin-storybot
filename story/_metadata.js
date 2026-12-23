@@ -4,7 +4,7 @@
  * Ratings that require a restricted feed channel (M and E).
  */
 
-import { STORY_STATUS } from '../constants.js';
+import { STORY_STATUS, WRITER_STATUS } from '../constants.js';
 
 export const restrictedRatings = new Set(['M', 'E']);
 
@@ -49,6 +49,17 @@ export function isStoryJoinable(story, activeWriterCount) {
   if (!story.allow_joins) return false;
   if (story.max_writers && activeWriterCount >= story.max_writers) return false;
   return true;
+}
+
+/**
+ * Why someone who already has a story_writer row can't join: the config key of the message to show,
+ * or null when they may rejoin (they left on their own, or were swept after leaving the server).
+ */
+export function joinRefusalKey(writerStatus) {
+  if (writerStatus === WRITER_STATUS.LEFT) return null;
+  if (writerStatus === WRITER_STATUS.REMOVED) return 'txtJoinRemoved';
+  if (writerStatus === WRITER_STATUS.PAUSED) return 'txtWriterStatusPaused';
+  return 'txtAlreadyJoined';
 }
 
 export function isRestricted(rating) {
