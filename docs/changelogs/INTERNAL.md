@@ -22,6 +22,17 @@ the thing you will search for later is the old name.
   `git fetch --unshallow` before any archaeology here, and check
   `git rev-parse --is-shallow-repository` before concluding anything is absent.
 
+## Unreleased
+
+### Fixed
+- A writer set as Next Writer who then paused, left or was removed still got the next turn.
+  `PickNextWriter` now checks that they are active and otherwise picks by the story's order.
+  Leaving or being removed also clears the setting (`departWriter`). A paused writer keeps it and
+  gets the turn if they resume before the turn changes.
+- The status post and `/story timeleft` no longer show a Next Writer who isn't active.
+- Reassign refuses when the previous writer isn't active, with `txtAdminKickNotWriter`. It used to
+  give them the turn.
+
 ## 3.16.5 — 2026-12-23
 
 Writers who leave a story can rejoin it, and writers who are removed can't. Until now both were

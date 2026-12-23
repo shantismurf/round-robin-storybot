@@ -226,9 +226,10 @@ export async function updateStoryStatusMessage(connection, guild, storyId) {
     // Next writer — only deterministic for Fixed order; Random and Round Robin are selected at turn change
     let nextWriterValue = '—';
     if (story.story_status === STORY_STATUS.ACTIVE) {
-      if (story.next_writer_id) {
-        const nw = writers.find(w => w.story_writer_id === story.next_writer_id);
-        nextWriterValue = nw ? `📌 **${nw.discord_display_name}** ${cfg.txtStatusNextManual}` : `📌 ${cfg.txtStatusNextManual}`;
+      // PickNextWriter skips a Next Writer who isn't active, so the post doesn't promise them the turn
+      const pinnedWriter = activeWriters.find(w => w.story_writer_id === story.next_writer_id);
+      if (pinnedWriter) {
+        nextWriterValue = `📌 **${pinnedWriter.discord_display_name}** ${cfg.txtStatusNextManual}`;
       } else if (story.story_order_type === 3 && activeTurn) {
         const sorted = [...activeWriters].sort((a, b) => (a.writer_order ?? 999) - (b.writer_order ?? 999));
         const currentIdx = sorted.findIndex(w => w.story_writer_id === activeTurn.story_writer_id);

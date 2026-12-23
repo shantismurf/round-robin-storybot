@@ -19,7 +19,9 @@ export async function PickNextWriter(connection, storyId) {
   // Check for admin-designated next writer override. The same query asks whether this is a
   // server's starter story, so an ordinary story pays nothing extra for the tutorial check.
   const [overrideRows] = await connection.execute(
-    `SELECT next_writer_id, ${IS_STARTER_STORY_SQL} AS is_starter FROM story WHERE story_id = ?`,
+    `SELECT next_writer_id, ${IS_STARTER_STORY_SQL} AS is_starter,
+            (SELECT sw_status FROM story_writer WHERE story_writer_id = story.next_writer_id) AS next_writer_status
+     FROM story WHERE story_id = ?`,
     [storyId, storyId]
   );
   // Guided starter story: while the stranger is still in it, the pen only goes between the
@@ -35,7 +37,9 @@ export async function PickNextWriter(connection, storyId) {
   if (overrideRows[0]?.next_writer_id) {
     const overrideId = overrideRows[0].next_writer_id;
     await connection.execute(`UPDATE story SET next_writer_id = NULL WHERE story_id = ?`, [storyId]);
-    return overrideId;
+    // They may have paused, left or been removed since they were set
+    if (overrideRows[0].next_writer_status === WRITER_STATUS.ACTIVE) return overrideId;
+    log(`PickNextWriter: Next Writer ${overrideId} for story ${storyId} is no longer active (status ${overrideRows[0].next_writer_status}), picking by story order instead`, { show: true });
   }
 
   // Get the most recent turn to determine who just went
@@ -558,6 +562,9 @@ export async function departWriter(connection, ctx, storyId, writerId, discordUs
 
   await connection.execute(`UPDATE story_writer SET sw_status = ?, left_at = NOW() WHERE story_writer_id = ?`, [departedStatus, writerId]);
   log(`departWriter: writer ${writerId} (user ${discordUserId}) departed story ${storyId} as ${departedStatus === WRITER_STATUS.REMOVED ? 'removed' : 'left'}, by user ${ctx.user?.id ?? 'system'}`, { show: true, guildName: ctx.guild?.name });
+
+  // Not Next Writer any more, even if they rejoin before the next turn
+  await connection.execute(`UPDATE story SET next_writer_id = NULL WHERE story_id = ? AND next_writer_id = ?`, [storyId, writerId]);
 
   let nextWriterId = null;
   let statusRefreshed = false;

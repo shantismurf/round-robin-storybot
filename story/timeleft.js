@@ -1,7 +1,7 @@
 import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from 'discord.js';
 import { getConfigValue, log, resolveStoryId } from '../utilities.js';
 import { getActiveThreadId } from '../storybot.js';
-import { TURN_STATUS, STORY_MODE } from '../constants.js';
+import { TURN_STATUS, STORY_MODE, WRITER_STATUS } from '../constants.js';
 
 export async function handleTimeleft(connection, interaction) {
   log(`handleTimeleft entry user=${interaction.user.username} story=${interaction.options.getString('story_id')}`, { show: false, guildName: interaction?.guild?.name });
@@ -32,8 +32,8 @@ export async function handleTimeleft(connection, interaction) {
   const [nextRows] = await connection.execute(
     `SELECT sw.discord_display_name FROM story s
      JOIN story_writer sw ON sw.story_writer_id = s.next_writer_id
-     WHERE s.story_id = ? AND s.next_writer_id IS NOT NULL`,
-    [storyId]
+     WHERE s.story_id = ? AND sw.sw_status = ?`,
+    [storyId, WRITER_STATUS.ACTIVE]
   );
   const nextWriter = nextRows[0]?.discord_display_name ?? null;
 

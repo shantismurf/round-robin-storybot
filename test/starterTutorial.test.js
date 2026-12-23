@@ -77,7 +77,7 @@ describe('PickNextWriter during the tutorial', () => {
   });
   test('a starter story after the stranger left picks the normal way', async () => {
     const conn = makeFakeConnection([
-      [{ next_writer_id: 77, is_starter: 1 }],
+      [{ next_writer_id: 77, next_writer_status: 1, is_starter: 1 }],
       [{ ...STRANGER, sw_status: WRITER_STATUS.LEFT }, ADMIN],
       { affectedRows: 1 },
     ]);
