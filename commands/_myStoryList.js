@@ -409,7 +409,7 @@ export async function handleCatchUp(connection, interaction) {
     }
 
     const [lastTurnRows] = await connection.execute(
-      `SELECT t.started_at FROM turn t
+      `SELECT t.turn_id, t.started_at FROM turn t
       JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
        JOIN story_entry se ON se.turn_id = t.turn_id AND se.entry_status = ?
        WHERE sw.story_id = ? AND sw.discord_user_id = ? AND t.turn_status = ?
@@ -419,7 +419,7 @@ export async function handleCatchUp(connection, interaction) {
 
     const afterTime = lastTurnRows.length > 0 ? lastTurnRows[0].started_at : new Date(0);
     const [entries] = await connection.execute(
-      `SELECT se.content, sw.discord_display_name,
+      `SELECT se.content, t.turn_id, sw.discord_display_name,
               ${turnNumberSubquery()} as turn_number
        FROM story_entry se
        JOIN turn t ON se.turn_id = t.turn_id
@@ -434,7 +434,7 @@ export async function handleCatchUp(connection, interaction) {
     }
 
     const catchupCfg = await getConfigValue(connection, [
-      'txtCatchupIntro', 'txtCatchupIntroNoTurns', 'txtCatchupNavHeader',
+      'txtCatchupIntro', 'txtCatchupIntroMidTurn', 'txtCatchupIntroNoTurns', 'txtCatchupNavHeader',
       'txtCatchupTurnHeader', 'btnPrev', 'btnNext',
     ], guildId);
 
@@ -469,8 +469,16 @@ export async function handleCatchUp(connection, interaction) {
 
     const totalPages = pages.length;
     const storyTitle = storyRows[0].title;
-    const introKey = lastTurnRows.length > 0 ? 'txtCatchupIntro' : 'txtCatchupIntroNoTurns';
-    const intro = replaceTemplateVariables(catchupCfg[introKey], { story_title: storyTitle, turn_count: totalPages });
+    // Finalized turns, not pages (a long turn spans several). The reader's own last turn is shown
+    // for context but isn't one that happened since it.
+    const turnCount = entries.filter(entry => entry.turn_id !== lastTurnRows[0]?.turn_id).length;
+    log(`handleCatchUp: story=${storyId} user=${interaction.user.username} turns=${turnCount} pages=${totalPages}`, { show: false, guildName: interaction?.guild?.name });
+    let introKey = 'txtCatchupIntro';
+    if (lastTurnRows.length === 0) {
+      const activeTurns = await fetchActiveTurnsForStories(connection, [storyId], userId);
+      introKey = activeTurns.get(Number(storyId))?.is_user_turn ? 'txtCatchupIntroMidTurn' : 'txtCatchupIntroNoTurns';
+    }
+    const intro = replaceTemplateVariables(catchupCfg[introKey], { story_title: storyTitle, turn_count: turnCount });
 
     if (totalPages === 1) {
       return await interaction.editReply({ content: intro, embeds: [pages[0]] });
