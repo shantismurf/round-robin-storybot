@@ -28,7 +28,7 @@ Everything needed to edit the bot's top.gg listing. Update this file whenever th
 ## Slash commands
 
 top.gg shows only each command's name and description, so subcommands are listed in the description
-(100 characters max). `/storyadmin faqsync` is left off on purpose (slated for removal, see TODO.md).
+(100 characters max).
 The right-click "Save as plot bunny" command isn't a slash command, so it isn't listed.
 Paste this whole array; top.gg replaces what's there.
 

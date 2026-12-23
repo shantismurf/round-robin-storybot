@@ -63,7 +63,7 @@ export async function validateJoinEligibility(connection, storyId, guildId, user
     `, [storyId, userId, WRITER_STATUS.ACTIVE]);
 
     if (existingWriter.length > 0) {
-      return { success: false, error: await getConfigValue(connection,'txtMemberStatusJoined', guildId) };
+      return { success: false, error: await getConfigValue(connection,'txtAlreadyJoined', guildId) };
     }
 
     return { success: true, story };

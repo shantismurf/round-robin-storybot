@@ -1,6 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { getConfigValue, log, replaceTemplateVariables } from './utilities.js';
 import { resolveFeedChannelId, ratingBadgeKey, isStoryJoinable } from './story/_metadata.js';
+import { threadUrl } from './story/_strangerTurn.js';
 import { STORY_MODE, WRITER_STATUS, TURN_STATUS } from './constants.js';
 /**
  * All announcements sent to story feed channel are handled here
@@ -87,7 +88,7 @@ export async function postStoryFeedCreationAnnouncement(connection, storyId, int
     }
 
     const [storyRows] = await connection.execute(
-      `SELECT s.title, s.mode, s.story_order_type, s.turn_length_hours,
+      `SELECT s.title, s.story_thread_id, s.mode, s.story_order_type, s.turn_length_hours,
               s.max_writers, s.allow_joins, s.story_status, s.story_delay_hours, s.story_delay_users,
               s.created_at, s.rating, COUNT(sw.story_writer_id) as writer_count
        FROM story s
@@ -133,6 +134,7 @@ export async function postStoryFeedCreationAnnouncement(connection, storyId, int
     ]);
     const title = replaceTemplateVariables(txtStoryFeedCreatedTitle, {
       creator_name: creatorName, rating_badge: ratingBadgeDisplay, story_title: story.title,
+      story_thread_link: threadUrl(guildId, story.story_thread_id),
     });
     const message = `${title}\n-# ${metaParts.join(' · ')}`;
 

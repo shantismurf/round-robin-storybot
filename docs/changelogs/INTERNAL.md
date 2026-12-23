@@ -41,6 +41,19 @@ the thing you will search for later is the old name.
   Why: the burst of messages and the automatic turn thread at setup overwhelmed the admin.
 - Starter story title is now "The Fellowship of the Pen (tutorial)" (`txtStarterStoryTitle`), so
   members browsing stories can tell it is the tutorial before they join.
+- The feed's new story announcement links the story title to the story thread
+  (`txtStoryFeedCreatedTitle`, new `[story_thread_link]` token). The wording is unchanged. Before
+  this the post had a Join button but no way to open the story.
+
+### Fixed
+- Clicking Join on a story you are already in replied "✅ Joined", which read like a success.
+  `validateJoinEligibility` returned the `/story list` status label (`txtMemberStatusJoined`); it
+  now returns `txtAlreadyJoined`, reworded to "You've already joined this story!".
+
+### Removed
+- `/storyadmin faqsync`, with its three reply strings (`txtHelpFaqSyncSuccess`,
+  `txtHelpFaqSyncNoThreads`, `txtHelpFaqSyncPartial`). Why: `deploy.js` already syncs the Hub FAQ
+  posts whenever the help text changes, so nobody needs to run it by hand.
 
 ## 3.16.3 — 2026-12-20
 

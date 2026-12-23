@@ -265,9 +265,6 @@ stay hidden until the Hub owner approves them.
   → storyadmin_mu_* buttons → confirm prompt (a V2 container, not an embed)
     → storyadmin_mu_confirm_* / storyadmin_mu_cancel_*, where Cancel returns to the panel
 
-/storyadmin faqsync
-  → syncFaqPosts: fetches each cfgFaqThread* thread, edits bot's first post or posts new one
-
 (There are no /storyadmin skip, close or pause subcommands as of 2026-09-22. They existed
  earlier and were consolidated into /story manage; this block was left behind and was not
  updated at the time. Note that git history only reaches back to 2026-07-16, so the removal

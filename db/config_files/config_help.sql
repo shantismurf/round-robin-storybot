@@ -171,11 +171,4 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('lblHelp8Delete', '🗑️ Delete a Story', 'en', 1),
 ('txtHelp8Delete', '-# (Story Admins and Server Admins)\n`/storyadmin delete [id]` — Permanently delete a story and all its data (requires confirmation)', 'en', 1),
 ('lblHelp8Sweep', '🧹 Sweep a Departed Writer', 'en', 1),
-('txtHelp8Sweep', '-# (Story Admins and Server Admins)\n`/storyadmin sweep [user]` — Remove a user who has left the server from every active or paused story they''re in. The bot will check daily and post a reminder in the story feed channel if it finds an active writer who is no longer in the server.', 'en', 1),
-
--- ---------------------------------------------------------------------------
--- FAQ sync status messages
--- ---------------------------------------------------------------------------
-('txtHelpFaqSyncSuccess', '✅ FAQ posts updated successfully.', 'en', 1),
-('txtHelpFaqSyncNoThreads', '⚠️ No FAQ post IDs are configured. Run deploy to create them.', 'en', 1),
-('txtHelpFaqSyncPartial', '⚠️ FAQ sync complete with [error_count] error(s). Check logs for details.', 'en', 1);
+('txtHelp8Sweep', '-# (Story Admins and Server Admins)\n`/storyadmin sweep [user]` — Remove a user who has left the server from every active or paused story they''re in. The bot will check daily and post a reminder in the story feed channel if it finds an active writer who is no longer in the server.', 'en', 1);
