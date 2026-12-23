@@ -22,6 +22,43 @@ the thing you will search for later is the old name.
   `git fetch --unshallow` before any archaeology here, and check
   `git rev-parse --is-shallow-repository` before concluding anything is absent.
 
+## 3.16.5 — 2026-12-23
+
+Writers who leave a story can rejoin it, and writers who are removed can't. Until now both were
+refused, and only after filling in the join form.
+PATCH, approved by LeeAnn 2026-12-23. Plan: `docs/plans/completed/PLAN-rejoin-after-leaving.md`.
+
+### Added
+- `WRITER_STATUS.REMOVED` (3), set when an admin or the story's creator removes a writer.
+  Leaving and `/storyadmin sweep` still set `LEFT`. `FORMER_WRITER_STATUSES` covers both, so
+  removed writers keep their credit in the status post and the story stays under Closed in
+  `/mystory list`. `/story list` shows them "Cannot Join". No migration: nobody had been removed.
+- `txtJoinRemoved`, shown to a removed writer who clicks Join.
+- A story reopened with no active writers adds whoever reopened it as a writer and gives them the
+  turn (`addReopenerIfEmpty`, `story/_managePauseResume.js`). Before, no turn started and the
+  story sat idle even after someone joined. It also clears a Next Writer pinned before everyone left.
+
+### Fixed
+- `StoryJoin` refused anyone with an existing `story_writer` row. A writer who left now gets that
+  row back as Active with the settings from the form and a new `joined_at`, so a returning creator
+  doesn't take the role back from whoever has it.
+- Join checks whether you are already in the story first, before closed, joins off or full, so
+  someone in a full story isn't told it's full (`joinRefusalMessage`, `story/_metadata.js`).
+  Paused and removed writers hear it here too, not after the form. `txtAlreadyJoined` adds how to
+  resume for a paused writer (`{?[paused] ...?}`).
+- A new or returning writer's `writer_order` is the story's highest plus one. The active writer
+  count plus one repeated a number once anyone had left, which made Fixed order ambiguous.
+
+### Changed
+- `txtAdminMUPauseConfirmDesc` points to `/mystory manage`. It named `/mystory resume`, which
+  doesn't exist.
+- `txtLeaveConfirm`, `txtAdminMURemoveConfirmDesc`, `txtHelp2ManageParticipation` and
+  `txtHelp8ManageUser` say who can rejoin.
+- `departWriter` logs every departure at production level, with who did it.
+
+### Removed
+- `txtWriterStatusPaused`. Why: no code used it, and `txtAlreadyJoined` now covers paused writers.
+
 ## 3.16.4 — 2026-12-23
 
 The starter story waits for its first joiner, finished turn threads close a little sooner, and

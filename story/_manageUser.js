@@ -338,7 +338,7 @@ async function handleManageUserConfirm(connection, interaction) {
 
     } else if (action === 'remove') {
       log(`handleManageUserConfirm: removing writer ${writerId} isActiveTurn=${isActiveTurn} isLastWriter=${isLastWriter}`, { show: false, guildName: interaction?.guild?.name });
-      const { isLastWriter: closedStory } = await departWriter(connection, interaction, storyId, writerId, targetUserId, { notifyWriter: true });
+      const { isLastWriter: closedStory } = await departWriter(connection, interaction, storyId, writerId, targetUserId, { notifyWriter: true, departedStatus: WRITER_STATUS.REMOVED });
       if (closedStory) {
         log(`handleManageUserConfirm: story ${storyId} auto-closed — last writer removed`, { show: true, guildName: interaction?.guild?.name });
       }

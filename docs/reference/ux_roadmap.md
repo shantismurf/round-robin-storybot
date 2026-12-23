@@ -20,6 +20,8 @@ For system architecture and routing, see `system_roadmap.md`.
   → story_add_create → CreateStory()
 
 /story join [story_id]
+  → checked first, before closed, joins off or full: removed (txtJoinRemoved), already in (txtAlreadyJoined, with a line on resuming if paused)
+  → a writer who left can rejoin: same form, pen name filled with the one they used in this story
   → JoinPanel embed
   → story_join_penname_* (pen name modal if needed)
   → story_join_confirm_* → StoryJoin()
@@ -70,7 +72,8 @@ For system architecture and routing, see `system_roadmap.md`.
   → story_manage_review_tags (when pending tags > 0) → Manage Tags panel (approve/reject queue)
   → story_manage_close_open → reuses /story close confirm/cancel flow (story_close_confirm_*/story_close_cancel_*),
     applies immediately once confirmed
-  → story_manage_reopen (when closed) → immediate reopen, no confirmation
+  → story_manage_reopen (when closed) → immediate reopen, no confirmation. With no active writers left, whoever
+    reopens is added as a writer and gets the turn (3.16.5)
 
 Tag Submission Thread Post (in story thread)
   → Delete button → ephemeral confirm embed → story_tag_delete_confirm_* → removes record + thread post

@@ -2,7 +2,7 @@ import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelec
 import { getConfigValue, log, replaceTemplateVariables, resolveStoryId, splitAtParagraphs, storyLastActivitySQL } from '../utilities.js';
 import { getStoriesPaginated } from '../story/list.js';
 import { ratingCodes, ratingBadgeKey } from '../story/_metadata.js';
-import { STORY_STATUS, WRITER_STATUS, ENTRY_STATUS, TURN_STATUS, STORY_MODE } from '../constants.js';
+import { STORY_STATUS, WRITER_STATUS, FORMER_WRITER_STATUSES, ENTRY_STATUS, TURN_STATUS, STORY_MODE } from '../constants.js';
 import { turnNumberSubquery, entryOrderSort } from '../story/_entryOrder.js';
 
 const LIST_PAGE_SIZE = 5;
@@ -109,18 +109,18 @@ async function fetchStoriesForView(connection, userId, guildId, view) {
     params = [ENTRY_STATUS.CONFIRMED, ENTRY_STATUS.CONFIRMED, TURN_STATUS.ENDED, ENTRY_STATUS.CONFIRMED, userId, guildId, STORY_STATUS.ACTIVE, WRITER_STATUS.ACTIVE];
     orderBy = `ORDER BY ${storyLastActivitySQL()} DESC`;
   } else if (view === 'paused') {
-    whereExtra = `AND s.story_status IN (?, ?) AND sw.sw_status != ?`;
-    params = [ENTRY_STATUS.CONFIRMED, ENTRY_STATUS.CONFIRMED, TURN_STATUS.ENDED, ENTRY_STATUS.CONFIRMED, userId, guildId, STORY_STATUS.PAUSED, STORY_STATUS.DELAYED, WRITER_STATUS.LEFT];
+    whereExtra = `AND s.story_status IN (?, ?) AND sw.sw_status IN (?, ?)`;
+    params = [ENTRY_STATUS.CONFIRMED, ENTRY_STATUS.CONFIRMED, TURN_STATUS.ENDED, ENTRY_STATUS.CONFIRMED, userId, guildId, STORY_STATUS.PAUSED, STORY_STATUS.DELAYED, WRITER_STATUS.ACTIVE, WRITER_STATUS.PAUSED];
     orderBy = `ORDER BY CASE s.story_status WHEN ? THEN 0 WHEN ? THEN 1 ELSE 2 END ASC, ${storyLastActivitySQL()} DESC`;
   } else {
-    whereExtra = `AND (s.story_status = ? OR sw.sw_status = ?)`;
-    params = [ENTRY_STATUS.CONFIRMED, ENTRY_STATUS.CONFIRMED, TURN_STATUS.ENDED, ENTRY_STATUS.CONFIRMED, userId, guildId, STORY_STATUS.CLOSED, WRITER_STATUS.LEFT];
+    whereExtra = `AND (s.story_status = ? OR sw.sw_status IN (?, ?))`;
+    params = [ENTRY_STATUS.CONFIRMED, ENTRY_STATUS.CONFIRMED, TURN_STATUS.ENDED, ENTRY_STATUS.CONFIRMED, userId, guildId, STORY_STATUS.CLOSED, ...FORMER_WRITER_STATUSES];
     orderBy = `ORDER BY ${storyLastActivitySQL()} DESC`;
   }
 
   const [rows] = await connection.execute(
     `${baseSelect} ${whereExtra} GROUP BY s.story_id, sw.sw_status ${orderBy}`,
-    view === 'paused' ? [ENTRY_STATUS.CONFIRMED, ENTRY_STATUS.CONFIRMED, TURN_STATUS.ENDED, ENTRY_STATUS.CONFIRMED, userId, guildId, STORY_STATUS.PAUSED, STORY_STATUS.DELAYED, WRITER_STATUS.LEFT, STORY_STATUS.PAUSED, STORY_STATUS.DELAYED] : params
+    view === 'paused' ? [ENTRY_STATUS.CONFIRMED, ENTRY_STATUS.CONFIRMED, TURN_STATUS.ENDED, ENTRY_STATUS.CONFIRMED, userId, guildId, STORY_STATUS.PAUSED, STORY_STATUS.DELAYED, WRITER_STATUS.ACTIVE, WRITER_STATUS.PAUSED, STORY_STATUS.PAUSED, STORY_STATUS.DELAYED] : params
   );
   return rows;
 }

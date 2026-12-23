@@ -3,7 +3,7 @@ import { getConfigValue, log, replaceTemplateVariables, trimTrailingEmoji, disco
 import { ratingCodes, ratingBadgeKey, warningOptions, dynamicOptions, formatWarnings, isStoryJoinable } from './_metadata.js';
 import { resolveGroundRules, parseGroundRulesText, effectiveGroundRulesText, buildGroundRulesEmbed } from './_groundRules.js';
 import { getActiveThreadId } from '../storybot.js';
-import { STORY_STATUS, TURN_STATUS, WRITER_STATUS, STORY_MODE, ENTRY_STATUS } from '../constants.js';
+import { STORY_STATUS, TURN_STATUS, WRITER_STATUS, FORMER_WRITER_STATUSES, STORY_MODE, ENTRY_STATUS } from '../constants.js';
 import { extractImageUrls } from './_imageUrls.js';
 import { formatDelayStatus } from './_delay.js';
 
@@ -171,7 +171,7 @@ export async function updateStoryStatusMessage(connection, guild, storyId) {
     const pausedWriters = writers.filter(w => w.sw_status === WRITER_STATUS.PAUSED);
     // Departed writers who never contributed a confirmed entry are dropped from the roster
     // entirely rather than archived — nothing to preserve a record of.
-    const leftWriters   = writers.filter(w => w.sw_status === WRITER_STATUS.LEFT && contributingWriterIds.has(w.story_writer_id));
+    const leftWriters   = writers.filter(w => FORMER_WRITER_STATUSES.includes(w.sw_status) && contributingWriterIds.has(w.story_writer_id));
 
     // Creator = first writer to join (first in joined_at ASC order among active writers). The
     // guided starter story's stranger uses the bot's own id and joins first, so it is skipped:

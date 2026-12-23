@@ -4,7 +4,8 @@
  * Ratings that require a restricted feed channel (M and E).
  */
 
-import { STORY_STATUS } from '../constants.js';
+import { STORY_STATUS, WRITER_STATUS } from '../constants.js';
+import { getConfigValue, replaceTemplateVariables } from '../utilities.js';
 
 export const restrictedRatings = new Set(['M', 'E']);
 
@@ -49,6 +50,20 @@ export function isStoryJoinable(story, activeWriterCount) {
   if (!story.allow_joins) return false;
   if (story.max_writers && activeWriterCount >= story.max_writers) return false;
   return true;
+}
+
+/**
+ * Why someone who already has a story_writer row can't join, as the message to show them, or null
+ * when they may rejoin (they left on their own, or were swept after leaving the server). [paused]
+ * prints nothing: it only switches on the sentence telling a paused writer how to resume.
+ */
+export async function joinRefusalMessage(connection, writerStatus, guildId) {
+  if (writerStatus === WRITER_STATUS.LEFT) return null;
+  if (writerStatus === WRITER_STATUS.REMOVED) return getConfigValue(connection, 'txtJoinRemoved', guildId);
+  return replaceTemplateVariables(
+    await getConfigValue(connection, 'txtAlreadyJoined', guildId),
+    writerStatus === WRITER_STATUS.PAUSED ? { paused: '' } : {}
+  );
 }
 
 export function isRestricted(rating) {
