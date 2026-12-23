@@ -15,13 +15,26 @@ import { makeFakeConnection } from './_fakeConnection.js';
 describe('PickNextWriter — admin override', () => {
   test('returns and clears an admin-designated next_writer_id before any order logic', async () => {
     const conn = makeFakeConnection([
-      [{ next_writer_id: 77 }],
+      [{ next_writer_id: 77, next_writer_status: 1 }],
       { affectedRows: 1 }, // UPDATE clearing next_writer_id
     ]);
     const result = await PickNextWriter(conn, 1);
     assert.equal(result, 77);
     assert.equal(conn.calls.length, 2);
   });
+
+  for (const [label, status] of [['left', 0], ['paused', 2], ['removed', 3], ['missing', null]]) {
+    test(`clears a Next Writer who is ${label} and picks by story order`, async () => {
+      const conn = makeFakeConnection([
+        [{ next_writer_id: 77, next_writer_status: status }],
+        { affectedRows: 1 }, // UPDATE clearing next_writer_id
+        [{ turn_id: 10, story_writer_id: 5 }],
+        [{ story_order_type: 3 }],
+        [{ story_writer_id: 5 }, { story_writer_id: 6 }],
+      ]);
+      assert.equal(await PickNextWriter(conn, 1), 6);
+    });
+  }
 });
 
 describe('PickNextWriter — Random order (type 1)', () => {

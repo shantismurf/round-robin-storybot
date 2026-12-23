@@ -126,7 +126,7 @@ export async function handleTurnActionButton(connection, interaction, manageStat
   } else if (customId === 'story_manage_ta_reassign') {
     log(`handleTurnActionButton: reassign — fetching previous writer for story ${storyId}`, { show: false, guildName: interaction?.guild?.name });
     const [prevRows] = await connection.execute(
-      `SELECT sw.story_writer_id, sw.discord_display_name
+      `SELECT sw.story_writer_id, sw.discord_display_name, sw.sw_status
        FROM turn t JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
        WHERE sw.story_id = ? AND t.turn_status = ?
        ORDER BY t.ended_at DESC LIMIT 1`,
@@ -146,6 +146,13 @@ export async function handleTurnActionButton(connection, interaction, manageStat
     }
     const activeTurn = activeTurnRows[0];
     const prevWriter = prevRows[0];
+    if (prevWriter.sw_status !== WRITER_STATUS.ACTIVE) {
+      log(`handleTurnActionButton: reassign refused by ${interaction.user.username} — previous writer ${prevWriter.discord_display_name} (${prevWriter.story_writer_id}) is not active in story ${storyId} (status ${prevWriter.sw_status})`, { show: true, guildName: interaction?.guild?.name });
+      return await interaction.reply({
+        content: replaceTemplateVariables(await getConfigValue(connection, 'txtAdminKickNotWriter', guildId), { user_name: prevWriter.discord_display_name }),
+        flags: MessageFlags.Ephemeral
+      });
+    }
     log(`handleTurnActionButton: reassign — prevWriter="${prevWriter.discord_display_name}" currentWriter="${activeTurn.current_writer_name}"`, { show: false, guildName: interaction?.guild?.name });
     const cfg = await getConfigValue(connection, ['txtTurnReassignConfirm', 'btnTurnReassign', 'btnCancel'], guildId);
     const msg = replaceTemplateVariables(cfg.txtTurnReassignConfirm, {
