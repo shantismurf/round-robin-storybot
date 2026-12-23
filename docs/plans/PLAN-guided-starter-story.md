@@ -1,6 +1,6 @@
 # Guided starter story ("the stranger stays")
 
-**Status:** Shipped 3.16.1 / 3.16.2. 2026-12-17 change (Unreleased): invitation, see below
+**Status:** Shipped 3.16.1 / 3.16.2. 2026-12-17 change (3.16.4): invitation, see below
 **Created:** 2026-12-09
 **Last Updated:** 2026-12-17
 

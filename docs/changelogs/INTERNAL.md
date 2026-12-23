@@ -22,14 +22,18 @@ the thing you will search for later is the old name.
   `git fetch --unshallow` before any archaeology here, and check
   `git rev-parse --is-shallow-repository` before concluding anything is absent.
 
-## Unreleased
+## 3.16.4 — 2026-12-23
+
+The starter story waits for its first joiner, finished turn threads close a little sooner, and
+three small fixes to joining, the new story announcement and `/storyadmin`.
+PATCH, approved by LeeAnn 2026-12-23.
 
 ### Changed
 - Finished turn threads are deleted 45 seconds after the turn ends, down from 60
   (`THREAD_CLOSE_DELAY_MS`, `story/_turn.js`). LeeAnn saw the countdown sit still in the live
   test: Discord's relative timestamp did not visibly update at a 1-minute interval (LeeAnn,
-  2026-12-23, no bump).
-- Guided starter story is now an invitation (LeeAnn, 2026-12-17, no bump: a refinement of
+  2026-12-23).
+- Guided starter story is now an invitation (LeeAnn, 2026-12-17, a refinement of
   3.16.2). The setup admin is no longer joined as a writer automatically. The starter story is
   created delayed with the stranger as its only writer (`delayWriters: 2`), so the status post
   reads Delayed. The opening posts Turn 1, the stranger's entry (new ending written by LeeAnn:
@@ -41,6 +45,19 @@ the thing you will search for later is the old name.
   Why: the burst of messages and the automatic turn thread at setup overwhelmed the admin.
 - Starter story title is now "The Fellowship of the Pen (tutorial)" (`txtStarterStoryTitle`), so
   members browsing stories can tell it is the tutorial before they join.
+- The feed's new story announcement links the story title to the story thread
+  (`txtStoryFeedCreatedTitle`, new `[story_thread_link]` token). The wording is unchanged. Before
+  this the post had a Join button but no way to open the story.
+
+### Fixed
+- Clicking Join on a story you are already in replied "✅ Joined", which read like a success.
+  `validateJoinEligibility` returned the `/story list` status label (`txtMemberStatusJoined`); it
+  now returns `txtAlreadyJoined`, reworded to "You've already joined this story!".
+
+### Removed
+- `/storyadmin faqsync`, with its three reply strings (`txtHelpFaqSyncSuccess`,
+  `txtHelpFaqSyncNoThreads`, `txtHelpFaqSyncPartial`). Why: `deploy.js` already syncs the Hub FAQ
+  posts whenever the help text changes, so nobody needs to run it by hand.
 
 ## 3.16.3 — 2026-12-20
 

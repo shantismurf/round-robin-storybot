@@ -35,9 +35,9 @@ describe('cfgFaqPostIds is treated as runtime state, not authored config', () =>
   });
 });
 
-describe('the two FAQ sync entry points agree on which guild row they use', () => {
-  // The Hub FAQ forum is one shared set of posts built from the guild_id=1 defaults. If these
-  // two disagree, one path tracks thread ids the other cannot find, and the forum duplicates.
+describe('the deploy FAQ sync uses the guild 1 defaults', () => {
+  // The Hub FAQ forum is one shared set of posts built from the guild_id=1 defaults. Any
+  // other guild would track thread ids the next deploy cannot find, and the forum duplicates.
   const callOf = (file, fnName) => {
     const src = readFileSync(new URL(file, ROOT), 'utf8');
     const m = src.match(new RegExp(`${fnName}\\(([^)]*)\\)`));
@@ -47,10 +47,6 @@ describe('the two FAQ sync entry points agree on which guild row they use', () =
 
   test('deploy.js syncs guild 1', () => {
     assert.equal(callOf('deploy.js', 'await syncFaqPosts').at(-1), '1');
-  });
-
-  test('/storyadmin faqsync syncs guild 1, not the invoking guild', () => {
-    assert.equal(callOf('commands/storyadmin.js', 'await syncFaqPosts').at(-1), '1');
   });
 });
 

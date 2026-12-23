@@ -2,7 +2,6 @@ import { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, Mess
 import { getConfigValue, log, replaceTemplateVariables, resolveStoryId, checkIsAdmin, storyLastActivitySQL } from '../utilities.js';
 import { STORY_STATUS, JOB_STATUS, WRITER_STATUS } from '../constants.js';
 import { handleManageUser, handleManageUserButton, handleManageUserModalSubmit } from '../story/_manageUser.js';
-import { syncFaqPosts } from '../faq.js';
 import { handleAdminHelp } from '../help.js';
 import { deleteThreadAndAnnouncement, departWriter } from '../story/_turn.js';
 import { handleSetup, handleSetupButton } from './_storyadminSetup.js';
@@ -57,10 +56,6 @@ const data = new SlashCommandBuilder()
     s.setName('help')
       .setDescription('Show all admin commands and what they do')
   )
-  .addSubcommand(s =>
-    s.setName('faqsync')
-      .setDescription('Re-sync the FAQ forum posts from current config values')
-  )
   ;
 
 async function execute(connection, interaction) {
@@ -86,7 +81,6 @@ async function execute(connection, interaction) {
   if (subcommand === 'user')         await handleManageUser(connection, interaction);
   else if (subcommand === 'delete')  await handleDelete(connection, interaction);
   else if (subcommand === 'sweep')   await handleSweep(connection, interaction);
-  else if (subcommand === 'faqsync') await handleFaqSync(connection, interaction);
 }
 
 // ---------------------------------------------------------------------------
@@ -134,34 +128,6 @@ async function handleSweep(connection, interaction) {
     { user_name: targetUser.username, story_titles: sweptTitles.join(', ') }
   );
   await interaction.editReply({ content: msg });
-}
-
-// ---------------------------------------------------------------------------
-// /storyadmin faqsync
-// ---------------------------------------------------------------------------
-
-async function handleFaqSync(connection, interaction) {
-  log(`handleFaqSync entry user=${interaction.user.username}`, { show: false, guildName: interaction?.guild?.name });
-  const guildId = interaction.guild.id;
-
-  // Guild 1, not the invoking guild. The Hub FAQ forum is one shared set of posts built from the
-  // guild_id=1 defaults, and deploy.js syncs it that way. Passing the caller's guild rendered
-  // that server's own customised help text into the Hub's public forum, and tracked the new
-  // thread ids against their guild row instead of the one the deploy path reads -- so the next
-  // deploy could not find the threads to replace and duplicated them. guildId below is still the
-  // caller's, for their own reply text.
-  const { errors, total } = await syncFaqPosts(interaction.client, connection, 1);
-
-  if (errors === 0) {
-    const msg = await getConfigValue(connection, 'txtHelpFaqSyncSuccess', guildId);
-    await interaction.editReply({ content: msg });
-  } else if (errors === total) {
-    const msg = await getConfigValue(connection, 'txtHelpFaqSyncNoThreads', guildId);
-    await interaction.editReply({ content: msg });
-  } else {
-    const template = await getConfigValue(connection, 'txtHelpFaqSyncPartial', guildId);
-    await interaction.editReply({ content: replaceTemplateVariables(template, { error_count: String(errors) }) });
-  }
 }
 
 // ---------------------------------------------------------------------------
