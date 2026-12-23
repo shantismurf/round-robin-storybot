@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { StoryJoin } from '../storybot.js';
 import { addReopenerIfEmpty } from '../story/_managePauseResume.js';
 import { departWriter } from '../story/_turn.js';
-import { joinRefusalKey } from '../story/_metadata.js';
+import { joinRefusalMessage } from '../story/_metadata.js';
 import { WRITER_STATUS, STORY_STATUS } from '../constants.js';
 
 const { LEFT, ACTIVE, PAUSED, REMOVED } = WRITER_STATUS;
@@ -39,12 +39,18 @@ const joinAnswers = (row, affectedRows = 1) => [
 const input = { penName: 'Ana P', writerTurnPrivacy: 1, notificationPrefs: 'mention' };
 const writes = conn => conn.calls.filter(c => /^(INSERT INTO|UPDATE) story_writer/.test(c.sql));
 
-describe('joinRefusalKey', () => {
-  test('only a writer who left may rejoin', () => {
-    assert.equal(joinRefusalKey(LEFT), null);
-    assert.equal(joinRefusalKey(ACTIVE), 'txtAlreadyJoined');
-    assert.equal(joinRefusalKey(PAUSED), 'txtWriterStatusPaused');
-    assert.equal(joinRefusalKey(REMOVED), 'txtJoinRemoved');
+describe('joinRefusalMessage', () => {
+  const joined = "You've already joined this story!{?[paused] If you want to resume your participation, use `/mystory manage`?}";
+  const ask = status => joinRefusalMessage({ execute: async (sql, params) => [[{ config_value: params.includes('txtJoinRemoved') ? 'removed' : joined }]] }, status, 1);
+
+  test('only a writer who left may rejoin', async () => {
+    assert.equal(await ask(LEFT), null);
+    assert.equal(await ask(REMOVED), 'removed');
+    assert.equal(await ask(ACTIVE), "You've already joined this story!");
+  });
+
+  test('a paused writer is also told how to resume', async () => {
+    assert.equal(await ask(PAUSED), "You've already joined this story! If you want to resume your participation, use `/mystory manage`");
   });
 });
 

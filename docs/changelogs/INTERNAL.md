@@ -42,17 +42,22 @@ PATCH, approved by LeeAnn 2026-12-23. Plan: `docs/plans/completed/PLAN-rejoin-af
 - `StoryJoin` refused anyone with an existing `story_writer` row. A writer who left now gets that
   row back as Active with the settings from the form and a new `joined_at`, so a returning creator
   doesn't take the role back from whoever has it.
-- Paused and removed writers are told so when they click Join (`joinRefusalKey`,
-  `story/_metadata.js`), not after the form.
+- Join checks whether you are already in the story first, before closed, joins off or full, so
+  someone in a full story isn't told it's full (`joinRefusalMessage`, `story/_metadata.js`).
+  Paused and removed writers hear it here too, not after the form. `txtAlreadyJoined` adds how to
+  resume for a paused writer (`{?[paused] ...?}`).
 - A new or returning writer's `writer_order` is the story's highest plus one. The active writer
   count plus one repeated a number once anyone had left, which made Fixed order ambiguous.
 
 ### Changed
-- `txtWriterStatusPaused` and `txtAdminMUPauseConfirmDesc` point to `/mystory manage`. They named
-  `/mystory resume`, which doesn't exist.
+- `txtAdminMUPauseConfirmDesc` points to `/mystory manage`. It named `/mystory resume`, which
+  doesn't exist.
 - `txtLeaveConfirm`, `txtAdminMURemoveConfirmDesc`, `txtHelp2ManageParticipation` and
   `txtHelp8ManageUser` say who can rejoin.
 - `departWriter` logs every departure at production level, with who did it.
+
+### Removed
+- `txtWriterStatusPaused`. Why: no code used it, and `txtAlreadyJoined` now covers paused writers.
 
 ## 3.16.4 — 2026-12-23
 

@@ -12,7 +12,7 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('lblMaxWriters', '♾️ Max Writers (optional) ♾️', 'en', 1),
 ('txtMaxWritersDesc', 'Set writer join cap', 'en', 1),
 ('btnJoinStory', '✋ Join This Story', 'en', 1),
-('txtAlreadyJoined', 'You''ve already joined this story!', 'en', 1),
+('txtAlreadyJoined', 'You''ve already joined this story!{?[paused] If you want to resume your participation, use `/mystory manage`?}', 'en', 1),
 ('txtStoryJoinFail', 'You were not added to the story. Please contact an administrator.', 'en', 1),
 ('txtMoreWritersDelay', 'This story will begin when X more writer(s) join!', 'en', 1),
 ('txtStoryCreated', 'Story created successfully!', 'en', 1),

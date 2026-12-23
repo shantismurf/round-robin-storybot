@@ -16,13 +16,13 @@ refusal came only after the join form.
 - A returning creator doesn't get the role back.
 - Whoever reopens a story with no active writers is added as a writer and gets the turn. No extra
   message tells them so: the join line and turn notice are enough.
+- Join checks whether you are already in the story before closed or full. A paused writer gets the
+  already-joined message plus how to resume.
 - No backfill: nobody had been removed yet.
 
 ## Left for later (docs/TODO.md, "Managing removed writers")
 
 - Letting an admin bring a removed writer back.
 - Letting the current creator hand the role to someone else.
-- Unanswered: checking "already joined" before "story is full", so a writer in a full story isn't
-  told it's full.
 
 What was built is in `docs/changelogs/INTERNAL.md`, 3.16.5.

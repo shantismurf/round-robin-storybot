@@ -2,7 +2,7 @@ import { getConfigValue, log, logGuildEvent, replaceTemplateVariables } from './
 import { ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { STORY_STATUS, TURN_STATUS, JOB_STATUS, WRITER_STATUS, STORY_MODE } from './constants.js';
 import { postStoryFeedCreationAnnouncement, postStoryFeedActivationAnnouncement } from './announcements.js';
-import { resolveFeedChannelId, isRestricted, joinRefusalKey } from './story/_metadata.js';
+import { resolveFeedChannelId, isRestricted, joinRefusalMessage } from './story/_metadata.js';
 import { checkStoryDelay } from './story/_delay.js';
 import { PickNextWriter, NextTurn, postStoryThreadActivity } from './story/_turn.js';
 import { updateStoryStatusMessage, buildThreadTitle } from './story/_storyStatus.js';
@@ -268,11 +268,11 @@ export async function StoryJoin(connection, interaction, storyInput, storyId) {
     const formerWriter = existingWriter[0] ?? null;
 
     if (formerWriter) {
-      const refusalKey = joinRefusalKey(formerWriter.sw_status);
       const mayRestore = storyInput.anyStatus && formerWriter.sw_status !== WRITER_STATUS.ACTIVE;
-      if (refusalKey && !mayRestore) {
-        log(`StoryJoin: user ${displayName} (${userId}) can't join story ${storyId} (${refusalKey})`, { show: true, guildName: interaction?.guild?.name });
-        return { success: false, error: await getConfigValue(connection, refusalKey, guild_id) };
+      const refusal = mayRestore ? null : await joinRefusalMessage(connection, formerWriter.sw_status, guild_id);
+      if (refusal) {
+        log(`StoryJoin: user ${displayName} (${userId}) can't join story ${storyId}, writer status ${formerWriter.sw_status}`, { show: true, guildName: interaction?.guild?.name });
+        return { success: false, error: refusal };
       }
     }
 
@@ -298,7 +298,7 @@ export async function StoryJoin(connection, interaction, storyInput, storyId) {
          formerWriter.story_writer_id, formerWriter.sw_status]
       );
       if (restored.affectedRows === 0) {
-        return { success: false, error: await getConfigValue(connection, 'txtAlreadyJoined', guild_id) };
+        return { success: false, error: await joinRefusalMessage(connection, WRITER_STATUS.ACTIVE, guild_id) };
       }
       storyWriterId = formerWriter.story_writer_id;
       log(`StoryJoin: ${displayName} (${userId}) rejoined story ${storyId} as writer ${storyWriterId}`, { show: true, guildName: interaction?.guild?.name });

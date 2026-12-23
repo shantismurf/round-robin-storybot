@@ -20,7 +20,7 @@ For system architecture and routing, see `system_roadmap.md`.
   → story_add_create → CreateStory()
 
 /story join [story_id]
-  → refused before the form: removed (txtJoinRemoved), paused (txtWriterStatusPaused), already in (txtAlreadyJoined)
+  → checked first, before closed, joins off or full: removed (txtJoinRemoved), already in (txtAlreadyJoined, with a line on resuming if paused)
   → a writer who left can rejoin: same form, pen name filled with the one they used in this story
   → JoinPanel embed
   → story_join_penname_* (pen name modal if needed)

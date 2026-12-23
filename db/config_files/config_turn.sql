@@ -37,7 +37,6 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('txtEntryFinalized','✅ Entry finalized successfully! The turn has been completed.', 'en', 1),
 ('txtSkipSuccess', '✅ Turn passed. The next writer has been notified.', 'en', 1),
 ('txtFailedtoFinalize', 'Failed to finalize entry. Please try again.', 'en', 1),
-('txtWriterStatusPaused', '⏸ You are paused in this story. Use `/mystory manage` to resume participation.', 'en', 1),
 ('txtStoryNotFoundOrClosed', 'Story not found or already closed.', 'en', 1),
 ('txtTurnThreadResumed', '▶️ **Story resumed.** Your turn deadline has been reset to [turn_end_time]. Use the buttons above to finalize or pass your turn when ready.', 'en', 1),
 ('txtTurnResumed', '🎭 **[story_title] has resumed and your turn is back on!** Your new deadline is [turn_end_time]. [turn_thread_link]', 'en', 1),

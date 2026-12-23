@@ -7,7 +7,7 @@ import { updateStoryStatusMessage } from './_storyStatus.js';
 import { postStoryThreadActivity } from './_turn.js';
 import { postStoryFeedJoinAnnouncement } from '../announcements.js';
 import { STORY_STATUS, WRITER_STATUS } from '../constants.js';
-import { joinRefusalKey } from './_metadata.js';
+import { joinRefusalMessage } from './_metadata.js';
 
 // Pending join sessions keyed by userId
 export const pendingJoinData = new Map();
@@ -39,6 +39,21 @@ export async function validateJoinEligibility(connection, storyId, guildId, user
 
     const story = storyInfo[0];
 
+    // Participation comes first, so someone already in a full or closed story hears that and not
+    // that it's full (LeeAnn, 2026-12-23). Someone who left may rejoin, subject to the checks below.
+    const [existingWriter] = await connection.execute(`
+      SELECT story_writer_id, sw_status, pen_name FROM story_writer
+      WHERE story_id = ? AND discord_user_id = ?
+    `, [storyId, userId]);
+    const formerWriter = existingWriter[0] ?? null;
+    log(`validateJoinEligibility: storyId=${storyId} user=${userId} existing writer status=${formerWriter?.sw_status ?? 'none'}`, { show: false });
+
+    const refusal = formerWriter ? await joinRefusalMessage(connection, formerWriter.sw_status, guildId) : null;
+    if (refusal) {
+      log(`validateJoinEligibility: user ${userId} can't join story ${storyId}, writer status ${formerWriter.sw_status}`, { show: true });
+      return { success: false, error: refusal };
+    }
+
     // Check if story is closed
     if (story.story_status === STORY_STATUS.CLOSED) {
       return { success: false, error: await getConfigValue(connection,'txtJoinStoryClosed', guildId) };
@@ -55,20 +70,6 @@ export async function validateJoinEligibility(connection, storyId, guildId, user
         success: false,
         error: replaceTemplateVariables(await getConfigValue(connection,'txtJoinStoryFull', guildId), { max_writers: story.max_writers })
       };
-    }
-
-    // Check if user is or was in the story. Someone who left may rejoin, anyone else is told why not.
-    const [existingWriter] = await connection.execute(`
-      SELECT story_writer_id, sw_status, pen_name FROM story_writer
-      WHERE story_id = ? AND discord_user_id = ?
-    `, [storyId, userId]);
-    const formerWriter = existingWriter[0] ?? null;
-    log(`validateJoinEligibility: storyId=${storyId} user=${userId} existing writer status=${formerWriter?.sw_status ?? 'none'}`, { show: false });
-
-    const refusalKey = formerWriter ? joinRefusalKey(formerWriter.sw_status) : null;
-    if (refusalKey) {
-      log(`validateJoinEligibility: user ${userId} can't join story ${storyId} (${refusalKey})`, { show: true });
-      return { success: false, error: await getConfigValue(connection, refusalKey, guildId) };
     }
 
     return { success: true, story, formerWriter };

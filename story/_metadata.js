@@ -5,6 +5,7 @@
  */
 
 import { STORY_STATUS, WRITER_STATUS } from '../constants.js';
+import { getConfigValue, replaceTemplateVariables } from '../utilities.js';
 
 export const restrictedRatings = new Set(['M', 'E']);
 
@@ -52,14 +53,17 @@ export function isStoryJoinable(story, activeWriterCount) {
 }
 
 /**
- * Why someone who already has a story_writer row can't join: the config key of the message to show,
- * or null when they may rejoin (they left on their own, or were swept after leaving the server).
+ * Why someone who already has a story_writer row can't join, as the message to show them, or null
+ * when they may rejoin (they left on their own, or were swept after leaving the server). [paused]
+ * prints nothing: it only switches on the sentence telling a paused writer how to resume.
  */
-export function joinRefusalKey(writerStatus) {
+export async function joinRefusalMessage(connection, writerStatus, guildId) {
   if (writerStatus === WRITER_STATUS.LEFT) return null;
-  if (writerStatus === WRITER_STATUS.REMOVED) return 'txtJoinRemoved';
-  if (writerStatus === WRITER_STATUS.PAUSED) return 'txtWriterStatusPaused';
-  return 'txtAlreadyJoined';
+  if (writerStatus === WRITER_STATUS.REMOVED) return getConfigValue(connection, 'txtJoinRemoved', guildId);
+  return replaceTemplateVariables(
+    await getConfigValue(connection, 'txtAlreadyJoined', guildId),
+    writerStatus === WRITER_STATUS.PAUSED ? { paused: '' } : {}
+  );
 }
 
 export function isRestricted(rating) {
