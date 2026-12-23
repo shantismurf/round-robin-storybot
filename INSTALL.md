@@ -99,7 +99,7 @@ Every time index.js is run, the bot connects to the database and automatically:
 5. Starts the job runner process for ongoing turn management and weekly posts
 6. Refreshes status messages on all active stories
 
-**Hub log channel:** The bot posts new guild registrations and permanent job failures to the hub server's `#logs` channel (`cfgHubLogChannelId` in `config_system.sql`). To change the target channel, update that config value and restart.
+**Hub log channel:** The bot posts new guild registrations and permanent job failures to the hub server's `#logs` channel (`cfgHubLogChannelId` in `config_system.sql`). To change the target channel, update that config value and restart. New installs @mention the user in `cfgHubLogPingUserId`.
 
 No manual entry to the database is required for ongoing maintenance. It can all be handled by index.js. 
 

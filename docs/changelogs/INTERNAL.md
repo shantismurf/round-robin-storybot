@@ -22,6 +22,13 @@ the thing you will search for later is the old name.
   `git fetch --unshallow` before any archaeology here, and check
   `git rev-parse --is-shallow-repository` before concluding anything is absent.
 
+## Unreleased
+
+### Added
+- The "Bot added to guild" post in Hub #logs @mentions LeeAnn, so a new install stands out from the
+  other log posts. Installs only, not setup saves or uninstalls. `log()` takes `ping: true`, and the
+  user id is in `cfgHubLogPingUserId`.
+
 ## 3.16.5 — 2026-12-23
 
 Writers who leave a story can rejoin it, and writers who are removed can't. Until now both were
