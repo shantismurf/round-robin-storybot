@@ -22,6 +22,20 @@ the thing you will search for later is the old name.
   `git fetch --unshallow` before any archaeology here, and check
   `git rev-parse --is-shallow-repository` before concluding anything is absent.
 
+## Unreleased
+
+### Added
+- `story/_threadMessages.js`: `fetchWriterMessages` (all of a writer's posts in a thread, oldest
+  first) and `hasWriterMessages` (is there a draft, stops at the first match). Both read a thread
+  in batches of 100 until it is finished.
+
+### Fixed
+- Finalize dropped the start of an entry when the turn thread held more than 100 messages,
+  because it fetched one batch of 100 (`story/_writeFinalize.js`: preview, confirm and save).
+- The draft check at turn end (`endTurnThread`) and on the Skip button (`handleSkipTurn`) looked
+  at only the newest 50 messages, so an older draft could miss its 24-hour hold.
+  Fable Audit 1.23 (LeeAnn, 2026-12-23).
+
 ## 3.16.4 — 2026-12-23
 
 The starter story waits for its first joiner, finished turn threads close a little sooner, and

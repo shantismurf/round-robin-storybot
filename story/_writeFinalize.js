@@ -8,6 +8,7 @@ import { pendingPreviewData } from './_state.js';
 import { TURN_STATUS, ENTRY_STATUS, STORY_MODE } from '../constants.js';
 import { confirmedEntryCountSubquery, nextEntryOrder } from './_entryOrder.js';
 import { insertEntry } from './_entryContent.js';
+import { fetchWriterMessages } from './_threadMessages.js';
 
 // Build entry content from the writer's turn-thread posts, in posting order. Shared by the
 // finalize preview and the confirm write so the preview always shows what will be saved.
@@ -117,10 +118,7 @@ export async function handleFinalizeEntry(connection, interaction) {
     }
 
     const thread = await interaction.guild.channels.fetch(turnInfo[0].thread_id);
-    const messages = await thread.messages.fetch({ limit: 100 });
-    const userMessages = messages
-      .filter(msg => msg.author.id === String(writerId))
-      .sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+    const userMessages = await fetchWriterMessages(thread, writerId);
     log(`handleFinalizeEntry: fetched ${userMessages.size} messages from writer ${writerId} in thread ${turnInfo[0].thread_id}`, { show: false, guildName: interaction?.guild?.name });
 
     if (userMessages.size === 0) {
@@ -266,10 +264,7 @@ export async function doFinalizeEntry(connection, interaction, storyId, writerId
     log(`doFinalizeEntry: turn ${turn.turn_id} (story #${turn.guild_story_id}, turn #${turn.turn_number}), thread ${turn.thread_id}`, { show: false, guildName: interaction?.guild?.name });
 
     const thread = await interaction.guild.channels.fetch(turn.thread_id);
-    const messages = await thread.messages.fetch({ limit: 100 });
-    const userMessages = messages
-      .filter(msg => msg.author.id === String(writerId))
-      .sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+    const userMessages = await fetchWriterMessages(thread, writerId);
     log(`doFinalizeEntry: ${userMessages.size} messages from writer ${writerId} fetched`, { show: false, guildName: interaction?.guild?.name });
 
     if (userMessages.size === 0) {
@@ -454,10 +449,7 @@ export async function handleFinalizeConfirm(connection, interaction) {
     }
     log(`handleFinalizeConfirm: turn ${turnInfo[0].turn_id} found, fetching thread messages`, { show: false, guildName: interaction?.guild?.name });
     const thread = await interaction.guild.channels.fetch(turnInfo[0].thread_id);
-    const messages = await thread.messages.fetch({ limit: 100 });
-    const userMessages = messages
-      .filter(msg => msg.author.id === String(writerId))
-      .sort((a, b) => a.createdTimestamp - b.createdTimestamp);
+    const userMessages = await fetchWriterMessages(thread, writerId);
     log(`handleFinalizeConfirm: ${userMessages.size} messages from writer ${writerId} fetched`, { show: false, guildName: interaction?.guild?.name });
     if (userMessages.size === 0) {
       log(`handleFinalizeConfirm: no messages found, aborting`, { show: false, guildName: interaction?.guild?.name });
