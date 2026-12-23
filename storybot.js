@@ -1,5 +1,5 @@
 import { getConfigValue, log, logGuildEvent, replaceTemplateVariables } from './utilities.js';
-import { ChannelType } from 'discord.js';
+import { ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { STORY_STATUS, TURN_STATUS, JOB_STATUS, WRITER_STATUS, STORY_MODE } from './constants.js';
 import { postStoryFeedCreationAnnouncement, postStoryFeedActivationAnnouncement } from './announcements.js';
 import { resolveFeedChannelId, isRestricted } from './story/_metadata.js';
@@ -8,13 +8,14 @@ import { PickNextWriter, NextTurn, postStoryThreadActivity } from './story/_turn
 import { updateStoryStatusMessage, buildThreadTitle } from './story/_storyStatus.js';
 import { postEntryToThread } from './story/_entryRenderer.js';
 import { seedStarterOpening } from './story/_starterOpening.js';
-import { starterActionEmbed, buildSignUpSheet, threadUrl } from './story/_strangerTurn.js';
+import { starterActionEmbed } from './story/_strangerTurn.js';
+import { getStarterTutorial } from './story/_starterTutorial.js';
 
-// Config the starter story's opening posts (postStoryThreadOpening). _starterStory.js checks
+// Config the starter story's opening posts (postStoryThreadOpening, and postStrangerStays on the first join). _starterStory.js checks
 // these are all present before it creates the story.
 export const STARTER_OPENING_KEYS = [
-  'txtStoryThreadTurnStartSlow', 'txtStarterStoryStays', 'txtStarterStoryStaysTips', 'txtStarterStorySignUpSheet',
-  'lblStatusNextWriter', 'cfgStarterStoryLeavesColor',
+  'txtStoryThreadTurnStartSlow', 'txtStarterStoryInvite', 'btnJoinStory', 'txtStarterStoryStays', 'txtStarterStoryStaysTips',
+  'txtStarterStorySignUpSheet', 'lblStatusNextWriter', 'cfgStarterStoryLeavesColor',
 ];
 
 export { checkStoryDelay } from './story/_delay.js';
@@ -134,19 +135,22 @@ export async function CreateStory(connection, interaction, storyInput, { starter
       log(`CreateStory: starter story ${storyId} seeded with stranger writer ${strangerWriterId}`, { show: false, guildName: interaction?.guild?.name });
     }
 
-    // Step 6: Add the person who clicked as a writer (the creator, or for the starter story the
-    // admin whose setup save created it)
-    const writerResult = await StoryJoin(txn, interaction, storyInput, storyId);
-
-    if (!writerResult.success) {
-      throw new Error(writerResult.error);
+    // Step 6: Add the person who clicked as a writer (the creator). The starter story adds no one:
+    // it waits, delayed until a second writer joins, and the first person to join starts the
+    // tutorial (LeeAnn, 2026-12-16). See StoryJoin's starterStart.
+    let writerResult = null;
+    if (!starter) {
+      writerResult = await StoryJoin(txn, interaction, storyInput, storyId);
+      if (!writerResult.success) {
+        throw new Error(writerResult.error);
+      }
     }
 
     // Step 7: Start the first turn if story is active (no delay). Announcement is deferred so the
     // thread's opening lines can go in order after commit (postStoryThreadOpening).
     let turnResult = null;
     if (storyStatus === STORY_STATUS.ACTIVE) {
-      const firstWriterId = starter ? writerResult.storyWriterId : await PickNextWriter(txn, storyId);
+      const firstWriterId = await PickNextWriter(txn, storyId);
       if (!firstWriterId) {
         throw new Error('No writer available to start the first turn');
       }
@@ -156,13 +160,6 @@ export async function CreateStory(connection, interaction, storyInput, { starter
       }
     }
 
-    // Step 8 (starter story only): the stranger stays for the guided tutorial and pins itself as
-    // Next Writer, so the pen comes back to it after the admin's Turn 2 whoever joins
-    // (story/_starterTutorial.js). It leaves after its Turn 5 entry (story/_strangerTurn.js).
-    if (starter) {
-      await txn.execute(`UPDATE story SET next_writer_id = ? WHERE story_id = ?`, [strangerWriterId, storyId]);
-    }
-
     // Commit transaction
     await txn.commit();
 
@@ -170,7 +167,8 @@ export async function CreateStory(connection, interaction, storyInput, { starter
     await logGuildEvent(connection, guild_id, starter ? 'starter_story_created' : 'story_created');
 
     // The creator is the story's first writer — add them to the story thread the same way
-    // handleJoinConfirm adds joiners
+    // handleJoinConfirm adds joiners. For the starter story it is the admin who ran setup, added
+    // so they can find the thread, though they are not a writer until they join.
     storyThread.members.add(interaction.user.id)
       .then(() => log(`CreateStory: added creator ${interaction.user.username} to story thread ${storyThread.id} for story ${storyId}`, { show: false, guildName: interaction?.guild?.name }))
       .catch(error =>
@@ -181,13 +179,13 @@ export async function CreateStory(connection, interaction, storyInput, { starter
     await postStoryFeedCreationAnnouncement(connection, storyId, interaction, { creatorName: starter?.strangerName ?? null });
 
     postStoryThreadOpening(connection, interaction, storyId, storyThread, {
-      creatorName: writerResult.displayName, turnResult, starter,
+      creatorName: writerResult?.displayName ?? null, turnResult, starter,
     });
 
     return {
       success: true,
       storyId,
-      message: `✅ **Story "${storyInput.storyTitle}" created successfully!**\n${writerResult.confirmationMessage}`
+      message: `✅ **Story "${storyInput.storyTitle}" created successfully!**\n${writerResult?.confirmationMessage ?? ''}`
     };
 
   } catch (error) {
@@ -213,45 +211,36 @@ export async function CreateStory(connection, interaction, storyInput, { starter
  * Every story now gets the creator's join line (LeeAnn, 2026-11-19). Before, only the Join
  * button's confirm step posted one, so creators never had one.
  *
- * The starter story adds the stranger's Turn 1 start line before the join line, its entry after
- * it, and after the admin's Turn 2 start line the stranger's sign-up sheet and the first tips.
- * The stranger's goodbye now comes after its Turn 5 entry (story/_strangerTurn.js).
+ * The starter story has no creator yet: it posts the stranger's Turn 1 start line, its entry,
+ * and an invitation with the Join button. The first person to join starts the tutorial, and the
+ * stranger's sign-up sheet and tips post then (handleJoinConfirm, postStrangerStays).
  */
 async function postStoryThreadOpening(connection, interaction, storyId, storyThread, { creatorName, turnResult, starter }) {
   const guild = interaction.guild;
   try {
     await updateStoryStatusMessage(connection, guild, storyId);
 
-    const keys = ['txtStoryThreadWriterJoin'];
-    if (starter) keys.push(...STARTER_OPENING_KEYS);
-    const cfg = await getConfigValue(connection, keys, guild.id);
-
     if (starter) {
+      const cfg = await getConfigValue(connection, ['txtStoryThreadTurnStartSlow', 'txtStarterStoryInvite', 'btnJoinStory', 'cfgStarterStoryLeavesColor'], guild.id);
       await storyThread.send(replaceTemplateVariables(cfg.txtStoryThreadTurnStartSlow, { turn_number: '1', writer_name: starter.strangerName }));
-    }
-    await storyThread.send(replaceTemplateVariables(cfg.txtStoryThreadWriterJoin, { writer_name: creatorName }));
-    if (starter) {
       // Same author line and footer as every other posted entry (story/_entryRenderer.js)
       await postEntryToThread(connection, storyThread, {
         content: starter.entryText, storyId, turnNumber: 1, writerName: starter.strangerName, showAuthors: true,
         sceneBreakDivider: starter.sceneBreakDivider ?? null, guildId: guild.id,
       });
+      // The invitation: a stranger embed with the status post's own Join button under it
+      const joinRow = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId(`story_join_${storyId}`).setLabel(cfg.btnJoinStory).setStyle(ButtonStyle.Primary)
+      );
+      await storyThread.send({ embeds: [starterActionEmbed(cfg.txtStarterStoryInvite, cfg.cfgStarterStoryLeavesColor, guild?.name)], components: [joinRow] });
+      log(`postStoryThreadOpening: starter story ${storyId} opening and invitation posted in thread ${storyThread.id}`, { show: false, guildName: guild?.name });
+      return;
     }
 
+    const template = await getConfigValue(connection, 'txtStoryThreadWriterJoin', guild.id);
+    await storyThread.send(replaceTemplateVariables(template, { writer_name: creatorName }));
     if (turnResult?.announce) await turnResult.announce(connection);
-
-    if (starter) {
-      // The stranger stays: an action embed with its sign-up sheet, then the tips as plain text
-      // with a link to the admin's new turn thread (LeeAnn's script, 2026-12-10)
-      const sheet = buildSignUpSheet(cfg, { strangerName: starter.strangerName, adminName: creatorName, strangerTurn: 1, adminTurn: 2 });
-      await storyThread.send({ embeds: [starterActionEmbed(replaceTemplateVariables(cfg.txtStarterStoryStays, { sign_up_sheet: sheet }), cfg.cfgStarterStoryLeavesColor, guild?.name)] });
-      if (turnResult?.threadId) {
-        await storyThread.send(replaceTemplateVariables(cfg.txtStarterStoryStaysTips, { turn_thread_url: threadUrl(guild.id, turnResult.threadId) }));
-      } else {
-        log(`postStoryThreadOpening failed for starter story ${storyId}: no turn thread for Turn 2, stays tips not posted`, { show: true, guildName: guild?.name });
-      }
-    }
-    log(`postStoryThreadOpening: opening posted for story ${storyId} in thread ${storyThread.id}${starter ? ' (starter story)' : ''}`, { show: false, guildName: guild?.name });
+    log(`postStoryThreadOpening: opening posted for story ${storyId} in thread ${storyThread.id}`, { show: false, guildName: guild?.name });
   } catch (error) {
     log(`postStoryThreadOpening failed for story ${storyId} thread ${storyThread?.id}: ${error?.stack ?? error}`, { show: true, guildName: guild?.name });
   }
@@ -324,10 +313,23 @@ export async function StoryJoin(connection, interaction, storyInput, storyId) {
       confirmationMessage += `\n${delayResult.hourDelayMessage}`;
     }
 
+    // The guided starter story waits for its first joiner: they become the stranger's partner. Their
+    // turn's announcement is held so handleJoinConfirm can post the join line first, then the turn
+    // line, then the stranger's sign-up sheet and tips (postStrangerStays).
+    let starterStart = null;
     if (shouldStartTurn) {
-      const turnResult = await NextTurn(connection, interaction, storyWriterId);
+      const tutorial = await getStarterTutorial(connection, storyId);
+      const isTutorialStart = tutorial?.adminWriterId === storyWriterId;
+      if (isTutorialStart) {
+        // The stranger pins itself as Next Writer, so the status post shows the pen coming back
+        await connection.execute(`UPDATE story SET next_writer_id = ? WHERE story_id = ?`, [tutorial.strangerWriterId, storyId]);
+        log(`StoryJoin: ${displayName} (${userId}) is the first to join starter story ${storyId}, the tutorial starts`, { show: true, guildName: interaction?.guild?.name });
+      }
+      const turnResult = await NextTurn(connection, interaction, storyWriterId, { deferAnnouncement: isTutorialStart });
       if (!turnResult.success) {
         log(`StoryJoin: NextTurn failed activating story ${storyId} — story has no active turn: ${turnResult.error}`, { show: true, guildName: interaction?.guild?.name, hub: true });
+      } else if (isTutorialStart) {
+        starterStart = { announce: turnResult.announce, turnThreadId: turnResult.threadId, strangerName: tutorial.strangerName, adminName: displayName };
       }
     }
 
@@ -335,7 +337,8 @@ export async function StoryJoin(connection, interaction, storyInput, storyId) {
       success: true,
       confirmationMessage,
       storyWriterId,
-      displayName
+      displayName,
+      starterStart
     };
 
   } catch (error) {

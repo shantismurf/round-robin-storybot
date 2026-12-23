@@ -22,6 +22,22 @@ the thing you will search for later is the old name.
   `git fetch --unshallow` before any archaeology here, and check
   `git rev-parse --is-shallow-repository` before concluding anything is absent.
 
+## Unreleased
+
+### Changed
+- Guided starter story is now an invitation (LeeAnn, 2026-12-17, no bump: a refinement of
+  3.16.2). The setup admin is no longer joined as a writer automatically. The starter story is
+  created delayed with the stranger as its only writer (`delayWriters: 2`), so the status post
+  reads Delayed. The opening posts Turn 1, the stranger's entry (new ending written by LeeAnn:
+  the quill invites the reader to join) and a purple invite embed (`txtStarterStoryInvite`)
+  with the existing Join button. The first person to join activates the story and runs the
+  tutorial: `StoryJoin` pins the stranger as next writer, starts the joiner's turn with its
+  announcement deferred, and `handleJoinConfirm` posts the join line, the Turn 2 line, then the
+  stranger's sign-up sheet and tips (`postStrangerStays`, new in `story/_strangerTurn.js`).
+  Why: the burst of messages and the automatic turn thread at setup overwhelmed the admin.
+- Starter story title is now "The Fellowship of the Pen (tutorial)" (`txtStarterStoryTitle`), so
+  members browsing stories can tell it is the tutorial before they join.
+
 ## 3.16.3 — 2026-12-20
 
 The turn thread welcome post names the writer, and finished turn threads close after a
