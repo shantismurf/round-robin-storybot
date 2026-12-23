@@ -4,6 +4,7 @@ import { PickNextWriter, NextTurn, postStoryThreadActivity, endTurnThread, endTu
 import { postEntryToThread } from './_entryRenderer.js';
 import { TURN_STATUS, JOB_STATUS, ENTRY_STATUS } from '../constants.js';
 import { turnNumberSubquery } from './_entryOrder.js';
+import { hasWriterMessages } from './_threadMessages.js';
 
 export async function handleViewLastEntry(connection, interaction) {
   log(`handleViewLastEntry entry user=${interaction.user.username}`, { show: false, guildName: interaction?.guild?.name });
@@ -80,8 +81,7 @@ export async function handleSkipTurn(connection, interaction) {
       try {
         const thread = await interaction.guild.channels.fetch(turn.thread_id);
         if (thread) {
-          const messages = await thread.messages.fetch({ limit: 50 });
-          hasContent = messages.some(m => !m.author.bot && m.author.id === interaction.user.id);
+          hasContent = await hasWriterMessages(thread, interaction.user.id);
         }
       } catch {}
     }
