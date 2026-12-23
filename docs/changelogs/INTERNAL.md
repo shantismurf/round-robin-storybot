@@ -116,6 +116,13 @@ PATCH, approved by LeeAnn 2026-12-23.
 - Reassign refuses when the previous writer isn't active, with `txtAdminKickNotWriter`. It used to
   give them the turn.
   Merged after 3.16.5 (PR #130), also counted here.
+- The `/mystory catchup` intro counted pages as turns, so any turn over 4,000 characters inflated
+  the number. It now counts finalized turns, and leaves the reader's own last turn out of "since
+  your last turn" (that turn is still shown).
+- The same intro told a writer partway through their first turn "you haven't had a turn yet". They
+  now see "you haven't finalized your turn yet" (`txtCatchupIntroMidTurn`). Anyone else with no
+  finalized turn still gets `txtCatchupIntroNoTurns`.
+  Merged after 3.16.5, also counted here (LeeAnn, 2026-12-23).
 
 ### Removed
 - `/storyadmin faqsync`, with its three reply strings (`txtHelpFaqSyncSuccess`,

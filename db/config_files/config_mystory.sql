@@ -66,6 +66,7 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 -- Silo 4: catchup embed strings
 ('txtCatchupTurnHeader', 'Turn [turn_number] — [writer_name]', 'en', 1),
 ('txtCatchupIntro', '📖 **[story_title]** — [turn_count] turn(s) since your last turn.', 'en', 1),
+('txtCatchupIntroMidTurn', '📖 **[story_title]** — [turn_count] turn(s) so far (you haven''t finalized your turn yet).', 'en', 1),
 ('txtCatchupIntroNoTurns', '📖 **[story_title]** — [turn_count] turn(s) so far (you haven''t had a turn yet).', 'en', 1),
 ('txtCatchupNavHeader', '📖 **[story_title]** — (Page [page]/[total])', 'en', 1),
 -- Silo 4: manage panel description
