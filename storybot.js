@@ -2,7 +2,7 @@ import { getConfigValue, log, logGuildEvent, replaceTemplateVariables } from './
 import { ChannelType, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { STORY_STATUS, TURN_STATUS, JOB_STATUS, WRITER_STATUS, STORY_MODE } from './constants.js';
 import { postStoryFeedCreationAnnouncement, postStoryFeedActivationAnnouncement } from './announcements.js';
-import { resolveFeedChannelId, isRestricted } from './story/_metadata.js';
+import { resolveFeedChannelId, isRestricted, joinRefusalMessage } from './story/_metadata.js';
 import { checkStoryDelay } from './story/_delay.js';
 import { PickNextWriter, NextTurn, postStoryThreadActivity } from './story/_turn.js';
 import { updateStoryStatusMessage, buildThreadTitle } from './story/_storyStatus.js';
@@ -247,7 +247,10 @@ async function postStoryThreadOpening(connection, interaction, storyId, storyThr
 }
 
 /**
- * StoryJoin function - adds a writer to a story
+ * StoryJoin function - adds a writer to a story. Someone who left gets their old story_writer row
+ * switched back to Active, so their past entries stay theirs. It takes a new joined_at, so whoever
+ * became the creator while they were gone keeps the role (LeeAnn, 2026-12-23).
+ * storyInput.anyStatus also restores paused and removed writers. Only handleReopenStory passes it.
  */
 export async function StoryJoin(connection, interaction, storyInput, storyId) {
   log(`StoryJoin: entry storyId=${storyId} user=${interaction.user.username}`, { show: false, guildName: interaction?.guild?.name });
@@ -257,38 +260,56 @@ export async function StoryJoin(connection, interaction, storyInput, storyId) {
     const displayName = interaction.member.displayName || interaction.user.displayName || interaction.user.username;
     const penName = storyInput.penName || displayName;
 
-    // Check if user already joined this story
+    // Check if user is or was in this story
     const [existingWriter] = await connection.execute(
-      `SELECT story_writer_id FROM story_writer WHERE story_id = ? AND discord_user_id = ?`,
+      `SELECT story_writer_id, sw_status FROM story_writer WHERE story_id = ? AND discord_user_id = ?`,
       [storyId, userId]
     );
+    const formerWriter = existingWriter[0] ?? null;
 
-    if (existingWriter.length > 0) {
-      const txtAlreadyJoined = await getConfigValue(connection, 'txtAlreadyJoined', guild_id);
-      return {
-        success: false,
-        error: txtAlreadyJoined
-      };
+    if (formerWriter) {
+      const mayRestore = storyInput.anyStatus && formerWriter.sw_status !== WRITER_STATUS.ACTIVE;
+      const refusal = mayRestore ? null : await joinRefusalMessage(connection, formerWriter.sw_status, guild_id);
+      if (refusal) {
+        log(`StoryJoin: user ${displayName} (${userId}) can't join story ${storyId}, writer status ${formerWriter.sw_status}`, { show: true, guildName: interaction?.guild?.name });
+        return { success: false, error: refusal };
+      }
     }
 
-    // Insert story_writer record
     const turnPrivacy = storyInput.writerTurnPrivacy !== undefined ? storyInput.writerTurnPrivacy : storyInput.keepPrivate;
     const notificationPrefs = storyInput.notificationPrefs || 'dm';
 
-    // Assign writer_order = current active writer count + 1 so fixed order works correctly
-    const [countResult] = await connection.execute(
-      `SELECT COUNT(*) as count FROM story_writer WHERE story_id = ? AND sw_status = ?`,
-      [storyId, WRITER_STATUS.ACTIVE]
+    // Goes to the end of a Fixed order rotation. The highest order plus one, not the active writer
+    // count plus one, which repeats a number once anyone has left.
+    const [orderResult] = await connection.execute(
+      `SELECT COALESCE(MAX(writer_order), 0) + 1 AS next_order FROM story_writer WHERE story_id = ?`,
+      [storyId]
     );
-    const writerOrder = countResult[0].count + 1;
+    const writerOrder = Number(orderResult[0].next_order);
 
-    const [writerResult] = await connection.execute(
-      `INSERT INTO story_writer (story_id, discord_user_id, discord_display_name, pen_name, turn_privacy, notification_prefs, writer_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [storyId, userId, displayName, penName, turnPrivacy, notificationPrefs, writerOrder]
-    );
-
-    const storyWriterId = writerResult.insertId;
+    let storyWriterId;
+    if (formerWriter) {
+      // Guarded on the status just read, so a second click can't join twice
+      const [restored] = await connection.execute(
+        `UPDATE story_writer SET sw_status = ?, joined_at = NOW(), left_at = NULL, discord_display_name = ?,
+                pen_name = ?, turn_privacy = ?, notification_prefs = ?, writer_order = ?
+         WHERE story_writer_id = ? AND sw_status = ?`,
+        [WRITER_STATUS.ACTIVE, displayName, penName, turnPrivacy, notificationPrefs, writerOrder,
+         formerWriter.story_writer_id, formerWriter.sw_status]
+      );
+      if (restored.affectedRows === 0) {
+        return { success: false, error: await joinRefusalMessage(connection, WRITER_STATUS.ACTIVE, guild_id) };
+      }
+      storyWriterId = formerWriter.story_writer_id;
+      log(`StoryJoin: ${displayName} (${userId}) rejoined story ${storyId} as writer ${storyWriterId}`, { show: true, guildName: interaction?.guild?.name });
+    } else {
+      const [writerResult] = await connection.execute(
+        `INSERT INTO story_writer (story_id, discord_user_id, discord_display_name, pen_name, turn_privacy, notification_prefs, writer_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [storyId, userId, displayName, penName, turnPrivacy, notificationPrefs, writerOrder]
+      );
+      storyWriterId = writerResult.insertId;
+    }
 
     // Check story delay status
     const delayResult = await checkStoryDelay(connection, storyId);

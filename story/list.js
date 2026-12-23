@@ -213,8 +213,8 @@ export async function getStoriesPaginated(connection, guildId, filter, page, ite
       case 'joinable':
         whereClause += ` AND s.story_status IN (?, ?, ?) AND s.allow_joins = 1
           AND (s.max_writers IS NULL OR (SELECT COUNT(*) FROM story_writer WHERE story_id = s.story_id AND sw_status = ?) < s.max_writers)
-          AND s.story_id NOT IN (SELECT DISTINCT story_id FROM story_writer WHERE discord_user_id = ? AND sw_status = ?)`;
-        params.push(STORY_STATUS.ACTIVE, STORY_STATUS.PAUSED, STORY_STATUS.DELAYED, WRITER_STATUS.ACTIVE, userId, WRITER_STATUS.ACTIVE);
+          AND s.story_id NOT IN (SELECT DISTINCT story_id FROM story_writer WHERE discord_user_id = ? AND sw_status IN (?, ?))`;
+        params.push(STORY_STATUS.ACTIVE, STORY_STATUS.PAUSED, STORY_STATUS.DELAYED, WRITER_STATUS.ACTIVE, userId, WRITER_STATUS.ACTIVE, WRITER_STATUS.REMOVED);
         break;
       case 'mine':
         whereClause += ' AND s.story_id IN (SELECT DISTINCT story_id FROM story_writer WHERE discord_user_id = ? AND sw_status = ?)';
@@ -263,6 +263,8 @@ export async function getStoriesPaginated(connection, guildId, filter, page, ite
         CASE
           WHEN s.story_id IN (SELECT DISTINCT story_id FROM story_writer WHERE discord_user_id = ? AND sw_status = ?)
           THEN 2
+          WHEN s.story_id IN (SELECT DISTINCT story_id FROM story_writer WHERE discord_user_id = ? AND sw_status = ?)
+          THEN 0
           WHEN s.story_status != ? AND s.allow_joins = 1
            AND (s.max_writers IS NULL OR COUNT(sw.story_writer_id) < s.max_writers)
           THEN 1
@@ -274,7 +276,7 @@ export async function getStoriesPaginated(connection, guildId, filter, page, ite
       GROUP BY s.story_id
       ORDER BY ${storyLastActivitySQL()} DESC
       LIMIT ? OFFSET ?
-    `, [userId, WRITER_STATUS.ACTIVE, STORY_STATUS.CLOSED, WRITER_STATUS.ACTIVE, ...params, itemsPerPage, offset]);
+    `, [userId, WRITER_STATUS.ACTIVE, userId, WRITER_STATUS.REMOVED, STORY_STATUS.CLOSED, WRITER_STATUS.ACTIVE, ...params, itemsPerPage, offset]);
     log(`getStoriesPaginated - stories rows returned: ${stories.length}`, { show: false });
 
     return {

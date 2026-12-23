@@ -16,7 +16,7 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('lblMyStoryManagePrivacy', 'Turn Privacy', 'en', 1),
 ('txtMyStoryManageSaved', '✅ Your settings have been saved.', 'en', 1),
 ('btnMyStoryManageSave', '✅ Save Changes', 'en', 1),
-('txtLeaveConfirm', '⚠️ Are you sure you want to leave **[story_title]**? This cannot be undone.', 'en', 1),
+('txtLeaveConfirm', '⚠️ Are you sure you want to leave **[story_title]**? You can rejoin later if the story is still open to new writers.', 'en', 1),
 ('txtLeaveConfirmMyTurn', '⚠️ It''s currently your turn in **[story_title]**. Leaving will pass your turn. Are you sure?', 'en', 1),
 ('txtLeaveConfirmLastWriter', '⚠️ You are the **last active writer** in **[story_title]**. Leaving will automatically close the story. Are you sure?', 'en', 1),
 ('txtLeftStorySuccess', '✅ You have left the story.', 'en', 1),

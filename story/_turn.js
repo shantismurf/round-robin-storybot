@@ -535,7 +535,9 @@ export async function closeStoryInternals(connection, ctx, storyId) {
  */
 // notifyWriter: true when an admin removed the writer, so they hear their turn was closed.
 // A writer leaving on their own knows already.
-export async function departWriter(connection, ctx, storyId, writerId, discordUserId, { notifyWriter = false } = {}) {
+// departedStatus: WRITER_STATUS.REMOVED when an admin or the creator removed them, which bars them
+// from rejoining. Leaving and the server-departure sweep keep the default LEFT, which doesn't.
+export async function departWriter(connection, ctx, storyId, writerId, discordUserId, { notifyWriter = false, departedStatus = WRITER_STATUS.LEFT } = {}) {
   const [activeTurnRows] = await connection.execute(
     `SELECT turn_id, thread_id FROM turn WHERE story_writer_id = ? AND turn_status = ?`,
     [writerId, TURN_STATUS.ACTIVE]
@@ -554,7 +556,8 @@ export async function departWriter(connection, ctx, storyId, writerId, discordUs
     if (turnEnded) endedThreadId = threadId;
   }
 
-  await connection.execute(`UPDATE story_writer SET sw_status = ?, left_at = NOW() WHERE story_writer_id = ?`, [WRITER_STATUS.LEFT, writerId]);
+  await connection.execute(`UPDATE story_writer SET sw_status = ?, left_at = NOW() WHERE story_writer_id = ?`, [departedStatus, writerId]);
+  log(`departWriter: writer ${writerId} (user ${discordUserId}) departed story ${storyId} as ${departedStatus === WRITER_STATUS.REMOVED ? 'removed' : 'left'}, by user ${ctx.user?.id ?? 'system'}`, { show: true, guildName: ctx.guild?.name });
 
   let nextWriterId = null;
   let statusRefreshed = false;
