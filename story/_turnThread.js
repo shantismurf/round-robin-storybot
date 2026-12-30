@@ -17,6 +17,17 @@ const TURN_CONTEXT_COLUMNS = `
   s.reminder_timing, s.guild_id, s.guild_story_id, s.show_authors, s.rating, s.story_status`;
 
 /**
+ * Unarchive a thread if Discord has archived it. Discord archives quiet threads on its own and then
+ * refuses to rename, lock or unlock them (error 50083), so call this before any of those. Errors
+ * are left to the caller, whose own edit would fail for the same reason.
+ */
+export async function wakeThread(thread) {
+  if (!thread.archived) return;
+  await thread.setArchived(false);
+  log(`wakeThread: archived thread ${thread.id} reopened`, { show: false, guildName: thread.guild?.name });
+}
+
+/**
  * The live turn of a story with its writer and story fields, or null when no turn is running.
  */
 export async function loadActiveTurnContext(connection, storyId, activeStatus) {
