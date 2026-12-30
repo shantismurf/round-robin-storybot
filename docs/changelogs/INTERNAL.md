@@ -29,6 +29,10 @@ the thing you will search for later is the old name.
   other log posts. Installs only, not setup saves or uninstalls. `log()` takes `ping: true`, and the
   user id is in `cfgHubLogPingUserId`.
 
+### Changed
+- The **Export All for Editing** message (`txtExportTextInstructions`) says how to upload the edited
+  file and who can: the story creator or an admin, from Manage Entries in `/story manage`.
+
 ## 3.16.5 — 2026-12-23
 
 Writers who leave a story can rejoin it, and writers who are removed can't. Until now both were
