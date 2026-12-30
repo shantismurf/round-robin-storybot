@@ -30,8 +30,11 @@ the thing you will search for later is the old name.
   user id is in `cfgHubLogPingUserId`.
 
 ### Changed
-- The **Export All for Editing** message (`txtExportTextInstructions`) says how to upload the edited
-  file and who can: the story creator or an admin, from Manage Entries in `/story manage`.
+- The **Export All for Editing** message (`txtExportTextInstructions`), the instructions inside the
+  exported file (`txtExportTextLegend`) and the Exporting a Story help section (`txtHelp6Export`) say
+  how to upload the edited file and who can: the story creator or an admin, from Manage Entries in
+  `/story manage`. The in-file line promising a summary of changes is gone, because the confirmation
+  shows word counts, not a full diff.
 
 ## 3.16.5 — 2026-12-23
 
