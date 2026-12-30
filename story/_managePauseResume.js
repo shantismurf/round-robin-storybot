@@ -1,6 +1,6 @@
 import { getConfigValue, log, replaceTemplateVariables, getTurnNumber, discordTimestamp } from '../utilities.js';
 import { PickNextWriter, NextTurn, turnEndTimeFunction } from './_turn.js';
-import { loadActiveTurnContext, refreshWelcomePost } from './_turnThread.js';
+import { loadActiveTurnContext, refreshWelcomePost, wakeThread } from './_turnThread.js';
 import { scheduleTurnJobs } from './_turnRetime.js';
 import { updateStoryStatusMessage } from './_storyStatus.js';
 import { isRestricted } from './_metadata.js';
@@ -44,6 +44,7 @@ export async function applyPauseActions(connection, interaction, state) {
       status: txtPaused,
     });
 
+    await wakeThread(thread);
     await thread.setName(pausedTitle);
     await thread.setLocked(true);
   } catch (err) {
@@ -64,6 +65,7 @@ export async function applyPauseActions(connection, interaction, state) {
             getConfigValue(connection, 'txtPaused', state.guildId),
             getConfigValue(connection, 'txtStoryThreadTitle', state.guildId)
           ]);
+          await wakeThread(storyThread);
           await storyThread.setName(
             titleTemplate.replace('[story_id]', state.guildStoryId).replace('[inputStoryTitle]', state.title).replace('[story_status]', txtPaused)
           );
@@ -93,6 +95,7 @@ export async function applyResumeActions(connection, interaction, state) {
             getConfigValue(connection, 'txtActive', state.guildId),
             getConfigValue(connection, 'txtStoryThreadTitle', state.guildId)
           ]);
+          await wakeThread(storyThread);
           await storyThread.setName(replaceTemplateVariables(titleTemplate, {
             story_id: state.guildStoryId,
             inputStoryTitle: state.title,
@@ -136,7 +139,6 @@ export async function applyResumeActions(connection, interaction, state) {
   activeTurn.turn_ends_at = newTurnEndsAt;
   // Cancels the jobs left from before the pause and schedules the mode's own (story/_turnRetime.js).
   await scheduleTurnJobs(connection, activeTurn, newTurnEndsAt);
-  await refreshWelcomePost(connection, interaction.guild, activeTurn);
 
   if (activeTurn.thread_id) {
     try {
@@ -151,6 +153,7 @@ export async function applyResumeActions(connection, interaction, state) {
           storyTurnNumber: turnNumber,
           'user display name': activeTurn.discord_display_name,
         });
+        await wakeThread(thread);
         await thread.setName(newTitle);
         await thread.setLocked(false);
         const txtTurnThreadResumed = await getConfigValue(connection, 'txtTurnThreadResumed', state.guildId);
@@ -160,6 +163,9 @@ export async function applyResumeActions(connection, interaction, state) {
       log(`Could not unlock turn thread on resume (story ${state.storyId}): ${err}`, { show: true, guildName: interaction?.guild?.name });
     }
   }
+
+  // After the block above, because Discord also refuses edits to a post in an archived thread.
+  await refreshWelcomePost(connection, interaction.guild, activeTurn);
 
   // Story thread line, every mode. Quick mode has no turn thread, so this is the only visible sign
   // there that the turn is live again, and it carries the /story write instruction through the
@@ -277,6 +283,7 @@ export async function handleReopenStory(connection, interaction, state) {
             getConfigValue(connection, 'txtActive', guildId),
             getConfigValue(connection, 'txtStoryThreadTitle', guildId)
           ]);
+          await wakeThread(storyThread);
           await storyThread.setName(
             titleTemplate.replace('[story_id]', state.guildStoryId).replace('[inputStoryTitle]', state.title).replace('[story_status]', txtActive)
           );

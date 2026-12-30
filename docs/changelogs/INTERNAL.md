@@ -36,6 +36,13 @@ the thing you will search for later is the old name.
   `/story manage`. The in-file line promising a summary of changes is gone, because the confirmation
   shows word counts, not a full diff.
 
+### Fixed
+- Pause, Resume and Reopen wake an archived story or turn thread before renaming, locking or
+  unlocking it (`wakeThread` in `story/_turnThread.js`). Discord archives quiet threads and refuses
+  those edits (error 50083), so resuming a long-paused story could leave its turn thread locked and
+  marked Paused, with no "Story resumed" post in it. Resume also refreshes the welcome post after
+  the thread is awake, since that edit is refused too.
+
 ## 3.16.5 — 2026-12-23
 
 Writers who leave a story can rejoin it, and writers who are removed can't. Until now both were
