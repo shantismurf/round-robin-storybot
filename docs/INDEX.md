@@ -59,6 +59,7 @@ Every file has a `Status` / `Created` / `Last Updated` (/ `Implemented`) header.
 
 | File | Implemented | Summary |
 |---|---|---|
+| [PLAN-edit-panel-redesign.md](plans/completed/PLAN-edit-panel-redesign.md) | 2027-01-02 (3.17.0, PR open) | One rights-based edit panel on Components V2 with a ⋯ menu, writer delete and restore, Enter Turn Number and Deleted Entries on the entry list |
 | [PLAN-plot-bunnies.md](plans/completed/PLAN-plot-bunnies.md) | 2026-12-13 | `/bunny` plot bunny list: add from the panel or by right-clicking a message, edit/delete own (Story Admins any), start a story from one, `plot_bunny` table |
 | [PLAN-prompt.md](plans/completed/PLAN-prompt.md) | 2026-12-09 | `/prompt` random writing prompts with credited Flash Fiction Friday prompts, `prompt_library` synced from `db/prompt_files/`, weekly FFF fetch with Hub approval, brand and warning colour keys |
 | [PLAN-copyedit-round-trip.md](plans/completed/PLAN-copyedit-round-trip.md) | 2026-10-23 | The editing revamp shipped as 3.10.0: Add Page, the plain-text entries export, `entry_order` as the reading order, Change Order and Change Writer with a change log, and the file round trip one turn at a time or the whole story at once |

@@ -1,23 +1,27 @@
 // Edit-history browse/restore flow — dispatched from story/edit.js's handleEditButton for every
-// story_edit_history_*/story_edit_hist_chunk_*/story_edit_restore_*/story_edit_back customId.
-// Split out of edit.js (2026-08-26) purely to bring that file back under the project's 500-line
-// guideline — no behavior change, and no new state: still reads/writes the same pendingEditData
-// sessions (story/_state.js) and story_entry_edit rows edit.js always has.
+// story_edit_history_*/story_edit_hist_chunk_*/story_edit_restore_*/story_edit_back customId,
+// after it has deferred the click and checked the person's rights.
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags } from 'discord.js';
 import { getConfigValue, log, chunkEntryContent, replaceTemplateVariables, configColor } from '../utilities.js';
 import { pendingEditData } from './_state.js';
 import { ENTRY_STATUS, EDIT_CHANGE_TYPE } from '../constants.js';
-import { buildEditMessageForState } from './edit.js';
-import { promoteToPanel } from './_editPanelReply.js';
+import { buildEditPanel } from './_editPanel.js';
+import { markRestored } from './_editEntryActions.js';
+import { actingAs } from './_editAccess.js';
+import { logEntryRestore } from './_entryChangeLog.js';
+import { syncReadSession } from './read.js';
+import { replacePanel } from './_editPanelReply.js';
 import { updateEntryContent } from './_entryContent.js';
 
-// A history row is either a content version or a structural change (migration 027): a reorder or
-// a writer change, discriminated by change_type, with NULL meaning "content version" because that
-// is what every row held before 027. A change row has no content to page through or restore, so it
+// A history row is either a content version or a change (migrations 027 and 033): a reorder, a
+// writer change, a deletion or a restore, discriminated by change_type, with NULL meaning
+// "content version" because that is what every row held before 027. A change row has no content to page through or restore, so it
 // renders its own title, byline and one-line description, and its Restore button is disabled
 // rather than hidden -- LeeAnn, 2026-10-22: a move or a writer change is set again with the button
 // that set it, and undo exists only for bringing back a deleted entry.
 function describeChange(histRow, editCfg) {
+  if (histRow.change_type === EDIT_CHANGE_TYPE.DELETE) return editCfg.txtEditHistoryDeleted;
+  if (histRow.change_type === EDIT_CHANGE_TYPE.RESTORE) return editCfg.txtEditRestoreSuccess;
   if (histRow.change_type === EDIT_CHANGE_TYPE.REASSIGN) {
     return replaceTemplateVariables(editCfg.txtEditHistoryWriterChanged, {
       from_writer: histRow.previous_writer_name,
@@ -35,7 +39,7 @@ async function renderHistoryPage(connection, interaction, state, histPage, histC
     `SELECT edit_id, content, edited_by_name, edited_at,
             change_type, previous_writer_name, new_writer_name, previous_position, new_position
      FROM story_entry_edit
-     WHERE entry_id = ? ORDER BY edited_at DESC LIMIT 1 OFFSET ?`,
+     WHERE entry_id = ? ORDER BY edited_at DESC, edit_id DESC LIMIT 1 OFFSET ?`,
     [state.entryId, histPage]
   );
   const [countRow] = await connection.execute(
@@ -43,12 +47,10 @@ async function renderHistoryPage(connection, interaction, state, histPage, histC
     [state.entryId]
   );
   const total = countRow[0].cnt;
+  // A double click on Older can ask for one row past the end.
+  if (rows.length === 0 && histPage > 0) return await renderHistoryPage(connection, interaction, state, histPage - 1);
 
   const editCfg = state.editCfg ?? {};
-
-  if (rows.length === 0) {
-    return buildEditMessageForState(state);
-  }
 
   const histRow = rows[0];
   const isChange = histRow.change_type !== null && histRow.change_type !== undefined;
@@ -120,7 +122,6 @@ async function renderHistoryPage(connection, interaction, state, histPage, histC
 }
 
 async function handleRestoreConfirm(connection, interaction, editId) {
-  await interaction.deferUpdate();
   const state = pendingEditData.get(interaction.user.id);
   if (!state) return;
 
@@ -152,7 +153,6 @@ async function handleRestoreConfirm(connection, interaction, editId) {
 }
 
 async function handleRestoreExecute(connection, interaction, editId) {
-  await interaction.deferUpdate();
   const state = pendingEditData.get(interaction.user.id);
   if (!state) return;
 
@@ -172,6 +172,7 @@ async function handleRestoreExecute(connection, interaction, editId) {
   }
 
   const editorName = interaction.member?.displayName ?? interaction.user.username;
+  const wasDeleted = state.entryStatus === ENTRY_STATUS.DELETED;
 
   // Reverting to a historical version always leaves the entry CONFIRMED (harmless no-op if it
   // already was), even if it happened to be DELETED going in — restoring a deleted entry is a
@@ -188,42 +189,32 @@ async function handleRestoreExecute(connection, interaction, editId) {
       editor: { id: interaction.user.id, name: editorName }, previousContent: current[0].content,
       status: ENTRY_STATUS.CONFIRMED, guildName: interaction?.guild?.name,
     });
+    if (wasDeleted) {
+      await logEntryRestore(txn, {
+        entryId: state.entryId, editorId: interaction.user.id, editorName, guildName: interaction?.guild?.name,
+      });
+    }
     await txn.commit();
   } catch (err) {
     await txn.rollback();
-    log(`handleRestoreExecute failed: ${err}`, { show: true, guildName: interaction?.guild?.name });
+    log(`handleRestoreExecute failed for entry ${state.entryId}, edit ${editId}, user ${interaction.user.username} (${interaction.user.id}): ${err?.stack ?? err}`, { show: true, guildName: interaction?.guild?.name });
     throw err;
   } finally {
     txn.release();
   }
 
-  // The confirm button is on the history message, so that message becomes the panel and the old
-  // panel is retired (see story/_editPanelReply.js for why the old panel can't be redrawn).
+  // The confirm button is on the history message, so a new panel replaces both that message and
+  // the old panel (see story/_editPanelReply.js for why the old panel can't be redrawn).
   state.currentContent = histRows[0].content;
   state.chunks = chunkEntryContent(state.currentContent);
   state.chunkPage = 0;
   state.hasHistory = true;
-  state.entryStatus = ENTRY_STATUS.CONFIRMED;
-  log(`handleRestoreExecute: entry ${state.entryId} reverted to edit ${editId} by ${interaction.user.username}`, { show: true, guildName: interaction?.guild?.name });
+  if (wasDeleted) await markRestored(connection, state);
+  log(`handleRestoreExecute: entry ${state.entryId} in story ${state.storyId} reverted to edit ${editId}${wasDeleted ? ' and restored' : ''} by ${interaction.user.username} (${interaction.user.id}) as ${actingAs(state.access)}`, { show: true, guildName: interaction?.guild?.name });
 
-  const [btnRepostEntry, txtEditRestoreSuccess] = await Promise.all([
-    getConfigValue(connection, 'btnRepostEntry', state.guildId),
-    getConfigValue(connection, 'txtEditRestoreSuccess', state.guildId),
-  ]);
-
-  const repostRow = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`story_repost_entry_${state.entryId}`)
-      .setLabel(btnRepostEntry)
-      .setStyle(ButtonStyle.Secondary)
-  );
-
-  const editMsg = buildEditMessageForState(state);
-  await promoteToPanel(interaction, state, {
-    ...editMsg,
-    content: txtEditRestoreSuccess,
-    components: [...editMsg.components, repostRow]
-  });
+  await replacePanel(interaction, state, buildEditPanel(state));
+  await interaction.followUp({ content: state.editCfg.txtEditRestoreSuccess, flags: MessageFlags.Ephemeral });
+  await syncReadSession(interaction, state);
 }
 
 // Single dispatch entry point — mirrors story/_manageClose.js's pattern (one export, called
@@ -234,38 +225,32 @@ async function handleEditHistoryButton(connection, interaction, state) {
   const customId = interaction.customId;
 
   if (customId === 'story_edit_browse_history') {
-    await interaction.deferUpdate();
     await interaction.followUp({
       ...(await renderHistoryPage(connection, interaction, state, 0, 0)),
       flags: MessageFlags.Ephemeral
     });
 
   } else if (customId === 'story_edit_history_prev') {
-    await interaction.deferUpdate();
     await interaction.editReply(
       await renderHistoryPage(connection, interaction, state, Math.max(0, state.historyPage - 1), 0)
     );
 
   } else if (customId === 'story_edit_history_next') {
-    await interaction.deferUpdate();
     await interaction.editReply(
       await renderHistoryPage(connection, interaction, state, state.historyPage + 1, 0)
     );
 
   } else if (customId === 'story_edit_hist_chunk_prev') {
-    await interaction.deferUpdate();
     await interaction.editReply(
       await renderHistoryPage(connection, interaction, state, state.historyPage, (state.histChunkPage ?? 0) - 1)
     );
 
   } else if (customId === 'story_edit_hist_chunk_next') {
-    await interaction.deferUpdate();
     await interaction.editReply(
       await renderHistoryPage(connection, interaction, state, state.historyPage, (state.histChunkPage ?? 0) + 1)
     );
 
   } else if (customId === 'story_edit_restore_cancel') {
-    await interaction.deferUpdate();
     await interaction.editReply(
       await renderHistoryPage(connection, interaction, state, state.historyPage, state.histChunkPage ?? 0)
     );
@@ -279,9 +264,8 @@ async function handleEditHistoryButton(connection, interaction, state) {
     await handleRestoreConfirm(connection, interaction, editId);
 
   } else if (customId === 'story_edit_back') {
-    // Close the history message and return focus to the edit embed. The Back button is on the
+    // Close the history message and return focus to the panel. The Back button is on the
     // history message, so this click's own deleteReply() targets it, with a fresh token.
-    await interaction.deferUpdate();
     await interaction.deleteReply().catch(() => {});
 
   } else {

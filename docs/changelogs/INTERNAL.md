@@ -22,21 +22,76 @@ the thing you will search for later is the old name.
   `git fetch --unshallow` before any archaeology here, and check
   `git rev-parse --is-shallow-repository` before concluding anything is absent.
 
-## Unreleased
+## 3.17.0 — 2027-01-02
+
+One edit panel for everyone, whichever way you open it, with buttons that depend on your rights to
+the entry. Writers can delete their own entries and restore what they deleted.
+MINOR, approved by LeeAnn 2027-01-02. Plan: `docs/plans/completed/PLAN-edit-panel-redesign.md`.
 
 ### Added
+- Writers can delete their own entries, after a confirmation, and restore an entry they deleted
+  themselves. Only a story admin (server admin, creator, or the story admin role) can restore one
+  that a story admin deleted.
+- Migration 033: `delete` and `restore` in `story_entry_edit.change_type`. Both show in an entry's
+  History and count as an edit in `/story read`, like a move or a writer change. Import Edited Story
+  records its deletions and restores the same way.
+- **Enter Turn Number** on the entry list goes straight to a turn.
+- **Deleted Entries** on the entry list, when there are some to show: all of them for a story admin,
+  a writer's own deletions for a writer.
+- `story/_editAccess.js`, the one place that decides who may do what to an entry. Rights are read
+  again on every click and save.
+- `btnEditEnterTurn`, `btnEditDeletedEntries`, `txtEditDeletedEntriesSelect`,
+  `txtEditNotCurrentWriter`, `txtEditRestoreNotAllowed`, `txtEditHistoryDeleted`.
 - The "Bot added to guild" post in Hub #logs @mentions LeeAnn, so a new install stands out from the
   other log posts. Installs only, not setup saves or uninstalls. `log()` takes `ping: true`, and the
   user id is in `cfgHubLogPingUserId`.
 
 ### Changed
+- The edit panel is a Components V2 message with a ⋯ overflow menu: Repost to Story Thread (always
+  there now, not only after a save), Export for Editing, Import Edited Entry, History, Change Order,
+  Change Writer and Delete Entry.
+- Delete Entry asks for confirmation. It used to delete on the first click.
+- Writers who have left or been removed can no longer edit their entries. Paused writers can.
+- Edit in `/story read` opens the panel for one-page entries too. It used to open the text box
+  directly, so those had no History, export or import. The page behind still updates after a save,
+  and now picks up added or removed pages.
+- `/story edit` without a turn number gives story admins every entry in the story, and its story
+  suggestions list every story on the server for server admins. Writers no longer see stories
+  they've left.
+- The entry list holds only live entries.
+- discord.js minimum is 14.29.0, the first version that receives overflow menu clicks.
+- `story/edit.js` (1,147 lines) is split by job: `_editPanel.js`, `_editAccess.js`,
+  `_editEntryActions.js`.
+- `txtTurnDeleteEntryConfirmNote`, `txtManageEntryDeleteSuccess`, `txtEditMyEntriesSelect`,
+  `lblEditEmbedTitle`, `lblManageEntriesEntryOption`, `lblEditMyEntryOption`, `btnEditNextEntry`
+  ("Next Entry →"), `btnRepostEntry` (no emoji), `txtHelp6Edit` and `txtHelp5AdminControls`.
 - The **Export All for Editing** message (`txtExportTextInstructions`), the instructions inside the
   exported file (`txtExportTextLegend`) and the Exporting a Story help section (`txtHelp6Export`) say
   how to upload the edited file and who can: the story creator or an admin, from Manage Entries in
   `/story manage`. The in-file line promising a summary of changes is gone, because the confirmation
   shows word counts, not a full diff.
 
+### Removed
+- "Delete by turn number" and "restore by entry ID" in `story/_manageTurnActions.js`, with their
+  config keys (`btnTurnDeleteEntry`, `btnTurnRestoreEntry`, `btnTurnDeleteEntryConfirm`, both modal
+  titles, `lblTurnRestoreEntryId`, `txtTurnRestoreEntryPlaceholder`, both invalid-input messages,
+  `txtAdminDeleteEntry*`, `txtAdminRestoreEntry*`). Why: no button led to them, and the delete's
+  confirm button had no handler. Enter Turn Number and Deleted Entries do the same jobs.
+- "Entry split across pages" on the panel (`lblEditPageSplitNotice`, `txtEditPageSplitInstructions`).
+  Why: V2 allows 4,000 characters in a whole message and a page can hold 3,800. The title already
+  says which page you are on.
+- Repost to Story Thread on the `/story read` page after a save. Why: it is in the ⋯ menu now.
+- `txtReadEntryNotFound`. Why: Edit in `/story read` loads the entry from the database, so the
+  message about the reading session no longer applies. `txtEditEntryNotFound` covers it.
+
 ### Fixed
+- `/story edit` refused a story creator who picked someone else's entry, and `/story read` didn't
+  show them Edit, though the help page says they can.
+- Next Entry dropped the admin buttons and Back to List.
+- Turn numbers in the Manage Entries list stopped matching `/story read` after a deletion.
+- Text typed in a box for one entry could save over another if a second entry had been opened since.
+  The save is refused now.
+- Next Entry appears after Change Order moves the last turn earlier.
 - Pause, Resume and Reopen wake an archived story or turn thread before renaming, locking or
   unlocking it (`wakeThread` in `story/_turnThread.js`). Discord archives quiet threads and refuses
   those edits (error 50083), so resuming a long-paused story could leave its turn thread locked and

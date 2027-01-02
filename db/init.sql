@@ -82,13 +82,13 @@ CREATE TABLE IF NOT EXISTS story_entry (
 CREATE TABLE IF NOT EXISTS story_entry_edit (
   edit_id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   entry_id BIGINT UNSIGNED NOT NULL,
-  -- NULL on a reorder or writer change, which has no content to snapshot. See migration 027.
+  -- NULL on a change row, which has no content to snapshot. See migrations 027 and 033.
   content TEXT NULL,
   edited_by VARCHAR(30) NOT NULL,
   edited_by_name VARCHAR(100) NOT NULL,
   edited_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   -- NULL means this row is a content version, which is what every row was before 027.
-  change_type ENUM('reorder', 'reassign') NULL,
+  change_type ENUM('reorder', 'reassign', 'delete', 'restore') NULL,
   -- Both sides of the change live on the row: the history panel pages one row at a time, so
   -- it has nothing else to render from. Names are snapshots, like edited_by_name.
   previous_writer_id BIGINT UNSIGNED NULL,

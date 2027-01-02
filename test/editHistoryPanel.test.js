@@ -12,6 +12,8 @@ const editCfg = {
   txtEditHistoryChangeTitle: 'Entry History — Change [version] of [total]',
   txtEditHistoryChangeBy: 'Changed by [edited_by] · [edited_at]',
   txtEditHistoryWriterChanged: 'Writer changed from **[from_writer]** to **[to_writer]**.',
+  txtEditHistoryDeleted: 'Entry deleted.',
+  txtEditRestoreSuccess: 'Entry restored.',
   txtEditHistoryMoved: 'Moved from turn [from_position] to turn [to_position].',
   txtEditRestoreWarningMulti: '*Multi-page warning.*',
   txtEditRestoreWarningSingle: '*Single-page warning.*',
@@ -84,6 +86,13 @@ describe('renderHistoryPage — change rows', () => {
       new_position: 2,
     }, 1);
     assert.equal(msg.embeds[0].toJSON().description, 'Moved from turn 5 to turn 2.');
+  });
+
+  test('a deletion and a restore say so, by whom', async () => {
+    const deleted = (await render({ change_type: EDIT_CHANGE_TYPE.DELETE }, 2)).embeds[0].toJSON();
+    assert.equal(deleted.description, 'Entry deleted.');
+    assert.equal(deleted.footer.text, 'Changed by LeeAnn · 2026-10-22 01:08:00');
+    assert.equal((await render({ change_type: EDIT_CHANGE_TYPE.RESTORE }, 2)).embeds[0].toJSON().description, 'Entry restored.');
   });
 
   // LeeAnn, 2026-10-22: a move or a writer change is set again with the button that set it, so

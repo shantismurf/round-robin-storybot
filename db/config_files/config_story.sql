@@ -108,8 +108,6 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('lblTimeleftUpNext', 'Up Next', 'en', 1),
 ('txtTimeleftAuthorsHidden', '*(hidden)*', 'en', 1),
 -- edit.js: pagination and edit UI strings
-('lblEditPageSplitNotice', '📄 Entry split across pages', 'en', 1),
-('txtEditPageSplitInstructions', 'Edits on this page do not affect other pages in the entry.\nUse ← Prev / Next → to navigate the full entry.', 'en', 1),
 ('btnEditPrev', '← Prev', 'en', 1),
 ('btnEditNext', 'Next →', 'en', 1),
 ('btnEditOpen', 'Edit', 'en', 1),
@@ -118,7 +116,7 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 -- Moved into config from a hardcoded string literal in story/edit.js, 2026-10-23. Wording is
 -- unchanged from what shipped. It was the last user-facing text in the edit panel that could not
 -- be changed without a deploy.
-('btnEditNextEntry', 'Edit Next Entry →', 'en', 1),
+('btnEditNextEntry', 'Next Entry →', 'en', 1),
 ('lblEditEntryContent', 'Entry content', 'en', 1),
 -- Added: an entry's pages are a modal-size artifact, not stored structure, so growing an entry
 -- past its current page count used to mean saving and reopening to force a re-chunk. btnEditAddPage
@@ -134,7 +132,7 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 ('txtEditModalPageHint', 'Page [page] of [total] · [chars] of [limit] characters used.{? Save any changes, then use [add_label] for more room.?}', 'en', 1),
 -- Moved into config from inline template literals in edit.js. Wording is unchanged from what
 -- shipped. The {?...?} block is stripped when page/total are absent from the map (single-page entry).
-('lblEditEmbedTitle', '#[story_num] [title] · Turn #[turn]{? · Page [page] of [total]?}', 'en', 1),
+('lblEditEmbedTitle', '#[story_num] [title] · [deleted]{?Turn #[turn]?}{? · Page [page] of [total]?}', 'en', 1),
 ('txtEditEmbedFooter', '[chars] / [limit] on this page of [total_chars] in the full entry.', 'en', 1),
 ('lblEditModalTitle', 'Edit Entry{? — Page [page] of [total]?}', 'en', 1),
 ('txtEditRestoreWarningMulti', '*This version spans multiple pages. Restoring will replace your entire current entry and will alter the story''s turn count.*', 'en', 1),
@@ -188,8 +186,11 @@ INSERT INTO config (config_key, config_value, language_code, guild_id) VALUES
 -- all": either way the first line is not this entry's, and the fix is the same.
 ('txtEditImportError', 'Turn ID Mismatch: The file does not match the current turn. The first line of the file must read `[export_header]` to match the current turn.', 'en', 1),
 ('txtEditImportTooLarge', '❌ That file is too long to store as one turn. The limit is about [limit] characters.', 'en', 1),
-('lblEditMyEntryOption', 'Turn [turn_number] — [word_count] words — [preview]', 'en', 1),
-('txtEditMyEntriesSelect', 'Edit Your Entry (Admins, use `/story manage` for more options):', 'en', 1),
+('lblEditMyEntryOption', '{?Turn [turn_number] — ?}[word_count] words — [preview]', 'en', 1),
+('txtEditMyEntriesSelect', 'Edit Your Entry — select an entry to edit:', 'en', 1),
+('btnEditEnterTurn', 'Enter Turn Number', 'en', 1),
+('btnEditDeletedEntries', 'Deleted Entries', 'en', 1),
+('txtEditDeletedEntriesSelect', 'Deleted Entries — select an entry to restore:', 'en', 1),
 ('txtEditMyEntriesNone', 'You have no editable entries in this story yet.', 'en', 1),
 -- Moved from config_other: story join/manage display keys
 ('lblKeepYourPrivate', 'Keep your turn threads private?:', 'en', 1),

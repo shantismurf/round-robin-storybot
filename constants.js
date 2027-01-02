@@ -31,6 +31,9 @@ export const WRITER_STATUS = Object.freeze({
   REMOVED: 3,  // removed by an admin or the story's creator: may not rejoin
 });
 
+// Everyone who is in a story now. Pausing is not leaving: a paused writer keeps their editing rights.
+export const CURRENT_WRITER_STATUSES = Object.freeze([WRITER_STATUS.ACTIVE, WRITER_STATUS.PAUSED]);
+
 // Everyone who used to be in a story, however they went. Their entries keep their credit.
 export const FORMER_WRITER_STATUSES = Object.freeze([WRITER_STATUS.LEFT, WRITER_STATUS.REMOVED]);
 
@@ -46,6 +49,9 @@ export const ENTRY_STATUS = Object.freeze({
 export const EDIT_CHANGE_TYPE = Object.freeze({
   REORDER: 'reorder',
   REASSIGN: 'reassign',
+  // Migration 033. The newest delete row says who deleted an entry, which decides who may restore it.
+  DELETE: 'delete',
+  RESTORE: 'restore',
 });
 
 export const STORY_MODE = Object.freeze({

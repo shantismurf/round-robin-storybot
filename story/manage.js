@@ -5,7 +5,7 @@ import { ratingCodes, ratingLabelKey, warningOptions, dynamicOptions, crossesBar
 import { parseGroundRulesText, effectiveGroundRulesText } from './_groundRules.js';
 import { getMetaCfg, buildStoryPanel, buildPanelTabRow, buildMetadataModal, buildTagsModal, buildStoryInfoModal, finalMessage } from './_metadataModals.js';
 import { buildTurnActionsPanel, handleTurnActionButton, handleTurnActionConfirm, handleTurnActionCancel, handleTurnActionSelectMenu, handleTurnActionModal } from './_manageTurnActions.js';
-import { handleManageEntriesButton, handleManageEntriesSelectMenu } from './_manageEntries.js';
+import { handleManageEntriesButton } from './_manageEntries.js';
 import { buildTagReviewPanel, handleReviewTags, handleTagReviewButton } from './tags.js';
 import { handleTogglePauseResume, handleReopenStory } from './_managePauseResume.js';
 import { openManageUserPanel } from './_manageUser.js';
@@ -273,11 +273,9 @@ async function handleManage(connection, interaction, alreadyDeferred = false) {
       'txtTagPendingTitle', 'txtTagNoPending', 'btnApprove', 'btnReject', 'txtTagVoteCount',
       'txtManageTurnsPanelTitle', 'txtManageTurnsNoTurn', 'txtManageTurnsActiveTurn',
       'btnTurnSkip', 'btnTurnExtend', 'btnTurnNext', 'btnTurnReassign',
-      'btnTurnDeleteEntry', 'btnTurnRestoreEntry', 'txtTurnSkipConfirm',
+      'txtTurnSkipConfirm',
       'txtTurnReassignConfirm', 'txtTurnExtendModalTitle', 'lblTurnExtendHours',
-      'txtTurnExtendPlaceholder', 'txtTurnDeleteEntryModalTitle', 'lblTurnDeleteEntryTurn',
-      'txtTurnDeleteEntryPlaceholder', 'txtTurnRestoreEntryModalTitle', 'lblTurnRestoreEntryId',
-      'txtTurnRestoreEntryPlaceholder', 'txtTurnNextSelectWrite',
+      'txtTurnExtendPlaceholder', 'txtTurnNextSelectWrite',
       'txtReopenStory', 'txtStoryCloseConfirm', 'btnCloseConfirm',
       'txtAdminConfigSaved', 'errProcessingRequest', 'txtActionCancelled', 'txtActionSessionExpired',
       'txtManageNotAuthorized', 'txtStoryNotFound',

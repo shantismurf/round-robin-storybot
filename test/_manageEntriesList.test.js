@@ -1,154 +1,132 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeFakeConnection } from './_fakeConnection.js';
-import { fetchStoryEntries, renderEntryListPage, buildEntryPickerMessage, ENTRY_PAGE_SIZE } from '../story/_manageEntriesList.js';
-import { ENTRY_STATUS } from '../constants.js';
+import { MessageFlags } from 'discord.js';
+import { makeFakeConnection, makeRoutedConnection, shippedConfig } from './_fakeConnection.js';
+import { buildEnterTurnModal, buildEntryListMessage, ENTRY_PAGE_SIZE, fetchStoryEntries, renderEntryList } from '../story/_manageEntriesList.js';
+import { handleEnterTurnSubmit } from '../story/_manageEntries.js';
+import { EDIT_CHANGE_TYPE, ENTRY_STATUS, WRITER_STATUS } from '../constants.js';
 
-const CFG = {
-  lblManageEntriesEntryOption: 'Turn [turn_number] — [writer_name] — [word_count] words — [preview]',
-  lblEditMyEntryOption: 'Turn [turn_number] — [word_count] words — [preview]',
-  txtManageEntriesSelectEntry: 'Select an entry to manage:',
-  txtEditMyEntriesSelect: 'Select an entry to edit:',
-  txtManageEntriesNoEntries: 'No entries found for this story.',
-  txtEditMyEntriesNone: 'You have no editable entries in this story yet.',
-  txtManageEntriesEntryPlaceholder: 'Select an entry...',
-  txtManageEntriesMoreEntries: 'More entries ([offset]+)...',
-  txtManageEntriesDeletedFlag: '[DELETED]',
-  btnManageEntriesImport: 'Import Edited Story',
-};
+const cfg = shippedConfig();
+const entry = (over = {}) => ({ story_entry_id: 1, preview: 'Once upon\na time', word_count: 42, writer_name: 'Alice', turn_number: 3, ...over });
+const many = n => Array.from({ length: n }, (_, i) => entry({ story_entry_id: i + 1 }));
+const list = (over = {}) => renderEntryList(cfg, { entries: [entry()], offset: 0, view: 'live', isStoryAdmin: true, hasDeleted: false, storyId: 55, ...over });
 
-function makeEntry(overrides = {}) {
-  return {
-    story_entry_id: 1,
-    entry_status: ENTRY_STATUS.CONFIRMED,
-    preview: 'Once upon a time',
-    word_count: 42,
-    writer_name: 'Alice',
-    turn_number: 3,
-    ...overrides,
-  };
-}
-
-// Pull the serialized select-menu component out of a built message ({content, components}).
-function selectJSON(msg) {
-  return msg.components[0].components[0].toJSON();
-}
-
-describe('renderEntryListPage — the whole-story upload', () => {
-  // The upload rewrites order, credits and existence across every entry, so it belongs to the
-  // admin picker and must never appear on the author's own-entries list.
-  test('the admin picker offers it, the author picker does not', () => {
-    const admin = renderEntryListPage(CFG, [makeEntry()], false, 0, 'admin', 55);
-    assert.deepEqual(
-      admin.components[1].toJSON().components.map(c => c.custom_id),
-      ['story_import_story_55']
-    );
-
-    const author = renderEntryListPage(CFG, [makeEntry()], false, 0, 'author', 55);
-    assert.equal(author.components.length, 1, 'the author picker gained a row it should not have');
-  });
-});
+const walk = c => [c, ...(c.components ?? []).flatMap(walk)];
+const nodes = msg => msg.components.flatMap(c => walk(c.toJSON()));
+const heading = msg => nodes(msg).find(n => n.type === 10).content;
+const select = msg => nodes(msg).find(n => n.options);
+const buttons = msg => nodes(msg).filter(n => n.type === 2).map(n => n.custom_id);
 
 describe('fetchStoryEntries', () => {
-  test('admin call (includeDeleted, no author filter): status set appears in both subquery and outer WHERE, no author param', async () => {
+  const paramsOf = async opts => {
     const conn = makeFakeConnection([[]]);
-    await fetchStoryEntries(conn, 55, 0, ENTRY_PAGE_SIZE, { includeDeleted: true });
-    assert.equal(conn.calls.length, 1);
-    assert.deepEqual(conn.calls[0].params, [
-      ENTRY_STATUS.CONFIRMED, ENTRY_STATUS.DELETED, // subquery placeholders
-      55, // storyId
-      ENTRY_STATUS.CONFIRMED, ENTRY_STATUS.DELETED, // outer WHERE
-      ENTRY_PAGE_SIZE + 1, 0, // limit+1, offset
-    ]);
-    assert.match(conn.calls[0].sql, /LIMIT \? OFFSET \?/);
-  });
+    await fetchStoryEntries(conn, 55, 25, ENTRY_PAGE_SIZE, opts);
+    return conn.calls[0];
+  };
+  const C = ENTRY_STATUS.CONFIRMED;
 
-  test('author call (authorUserId set, includeDeleted false): only CONFIRMED, author filter appended', async () => {
-    const conn = makeFakeConnection([[]]);
-    await fetchStoryEntries(conn, 55, 25, ENTRY_PAGE_SIZE, { authorUserId: 'discord123', includeDeleted: false });
-    assert.deepEqual(conn.calls[0].params, [
-      ENTRY_STATUS.CONFIRMED, // subquery placeholder
-      55, // storyId
-      ENTRY_STATUS.CONFIRMED, // outer WHERE
-      'discord123', // author filter
-      ENTRY_PAGE_SIZE + 1, 25, // limit+1, offset
-    ]);
-    assert.match(conn.calls[0].sql, /AND sw\.discord_user_id = \?/);
+  // Both the filter and the numbering count live entries only, so the numbers match /story read.
+  test('a story admin: every live entry', async () => {
+    assert.deepEqual((await paramsOf({})).params, [C, 55, C, 26, 25]);
   });
-
-  test('passes rows straight through unmodified', async () => {
-    const rows = [makeEntry(), makeEntry({ story_entry_id: 2 })];
-    const conn = makeFakeConnection([rows]);
-    const result = await fetchStoryEntries(conn, 1, 0, ENTRY_PAGE_SIZE);
-    assert.equal(result, rows);
+  test('a writer: their own live entries', async () => {
+    assert.deepEqual((await paramsOf({ writerUserId: '7' })).params, [C, 55, C, '7', 26, 25]);
+  });
+  test('a story admin: every deleted entry', async () => {
+    assert.deepEqual((await paramsOf({ view: 'deleted' })).params, [C, 55, ENTRY_STATUS.DELETED, 26, 25]);
+  });
+  test('a writer: only their own entries that they deleted themselves', async () => {
+    const { sql, params } = await paramsOf({ view: 'deleted', writerUserId: '7' });
+    assert.deepEqual(params, [C, 55, ENTRY_STATUS.DELETED, '7', EDIT_CHANGE_TYPE.DELETE, '7', 26, 25]);
+    assert.match(sql, /see_del\.edited_by/);
   });
 });
 
-describe('renderEntryListPage', () => {
-  test('admin role: label includes writer name, customId carries storyId, prompt is the admin text', () => {
-    const msg = renderEntryListPage(CFG, [makeEntry()], false, 0, 'admin', 42);
-    const select = selectJSON(msg);
-    assert.equal(select.custom_id, 'story_manage_entries_list_select_42');
-    assert.equal(msg.content, CFG.txtManageEntriesSelectEntry);
-    assert.equal(select.options[0].label, 'Turn 3 — Alice — 42 words — Once upon a time');
+describe('renderEntryList', () => {
+  test('the story admin list', () => {
+    const msg = list();
+    assert.equal(msg.flags, MessageFlags.IsComponentsV2);
+    assert.equal(heading(msg), 'Manage Any Entry — select an entry to edit:');
+    assert.equal(select(msg).custom_id, 'story_edit_list_select_live_55');
+    assert.equal(select(msg).options[0].label, 'Turn 3 — Alice — 42 words — Once upon a time');
+    assert.deepEqual(buttons(msg), ['story_edit_list_turn_55', 'story_import_story_55']);
   });
 
-  test('author role: label omits writer name, customId carries storyId, prompt is the author text', () => {
-    const msg = renderEntryListPage(CFG, [makeEntry()], false, 0, 'author', 42);
-    const select = selectJSON(msg);
-    assert.equal(select.custom_id, 'story_edit_mypick_select_42');
-    assert.equal(msg.content, CFG.txtEditMyEntriesSelect);
-    assert.equal(select.options[0].label, 'Turn 3 — 42 words — Once upon a time');
+  // The whole-story upload rewrites every entry, so it never appears on a writer's list.
+  test("a writer's list", () => {
+    const msg = list({ isStoryAdmin: false, hasDeleted: true });
+    assert.equal(heading(msg), 'Edit Your Entry — select an entry to edit:');
+    assert.equal(select(msg).options[0].label, 'Turn 3 — 42 words — Once upon a time');
+    assert.deepEqual(buttons(msg), ['story_edit_list_turn_55', 'story_edit_list_open_deleted_55']);
   });
 
-  test('appends the deleted flag suffix only for DELETED entries', () => {
-    const msg = renderEntryListPage(CFG, [makeEntry({ entry_status: ENTRY_STATUS.DELETED })], false, 0, 'admin', 1);
-    assert.match(selectJSON(msg).options[0].label, /\[DELETED\]$/);
+  test('the deleted list leaves out turn numbers and leads back', () => {
+    const msg = list({ view: 'deleted' });
+    assert.equal(heading(msg), 'Deleted Entries — select an entry to restore:');
+    assert.equal(select(msg).custom_id, 'story_edit_list_select_deleted_55');
+    assert.equal(select(msg).options[0].label, 'Alice — 42 words — Once upon a time');
+    assert.deepEqual(buttons(msg), ['story_edit_list_open_live_55']);
   });
 
-  test('adds a "more" pagination sentinel option only when hasMore is true', () => {
-    const withMore = selectJSON(renderEntryListPage(CFG, [makeEntry()], true, 0, 'admin', 1));
-    assert.equal(withMore.options.length, 2);
-    assert.equal(withMore.options[1].value, `__entrypage__${ENTRY_PAGE_SIZE - 1}`);
-
-    const withoutMore = selectJSON(renderEntryListPage(CFG, [makeEntry()], false, 0, 'admin', 1));
-    assert.equal(withoutMore.options.length, 1);
+  test('with every entry deleted, Deleted Entries is still there', () => {
+    const msg = list({ entries: [], hasDeleted: true });
+    assert.equal(select(msg), undefined);
+    assert.deepEqual(buttons(msg), ['story_edit_list_open_deleted_55']);
   });
 
-  test('when hasMore, caps real entries at ENTRY_PAGE_SIZE - 1 so the sentinel still fits under Discord\'s 25-option limit', () => {
-    const entries = Array.from({ length: ENTRY_PAGE_SIZE + 1 }, (_, i) => makeEntry({ story_entry_id: i + 1 }));
-    const msg = selectJSON(renderEntryListPage(CFG, entries, true, 0, 'admin', 1));
-    assert.equal(msg.options.length, ENTRY_PAGE_SIZE); // ENTRY_PAGE_SIZE - 1 real + 1 sentinel
-    assert.equal(msg.options.at(-1).value, `__entrypage__${ENTRY_PAGE_SIZE - 1}`);
-  });
-
-  test('without hasMore, shows up to the full ENTRY_PAGE_SIZE with no sentinel', () => {
-    const entries = Array.from({ length: ENTRY_PAGE_SIZE }, (_, i) => makeEntry({ story_entry_id: i + 1 }));
-    const msg = selectJSON(renderEntryListPage(CFG, entries, false, 0, 'admin', 1));
-    assert.equal(msg.options.length, ENTRY_PAGE_SIZE);
+  test('a full page has no "more" option, and one past it swaps an entry for one', () => {
+    assert.equal(select(list({ entries: many(ENTRY_PAGE_SIZE) })).options.length, 25);
+    const { options } = select(list({ entries: many(ENTRY_PAGE_SIZE + 1), offset: 24 }));
+    assert.equal(options.length, 25);
+    assert.equal(options.at(-1).value, '__entrypage__48');
+    assert.equal(options.at(-1).label, 'More entries (49+)...');
   });
 });
 
-describe('buildEntryPickerMessage', () => {
-  test('admin role: fetches with includeDeleted and no author filter, renders the admin list', async () => {
-    const conn = makeFakeConnection([[makeEntry()], [
-      { config_key: 'lblManageEntriesEntryOption', config_value: CFG.lblManageEntriesEntryOption, guild_id: 1 },
-      { config_key: 'txtManageEntriesSelectEntry', config_value: CFG.txtManageEntriesSelectEntry, guild_id: 1 },
-      { config_key: 'txtManageEntriesEntryPlaceholder', config_value: CFG.txtManageEntriesEntryPlaceholder, guild_id: 1 },
-      { config_key: 'txtManageEntriesMoreEntries', config_value: CFG.txtManageEntriesMoreEntries, guild_id: 1 },
-      { config_key: 'txtManageEntriesDeletedFlag', config_value: CFG.txtManageEntriesDeletedFlag, guild_id: 1 },
-    ]]);
-    const msg = await buildEntryPickerMessage(conn, 1, 99, 0, 'admin');
-    assert.equal(conn.calls[0].params.includes(ENTRY_STATUS.DELETED), true);
-    assert.equal(selectJSON(msg).custom_id, 'story_manage_entries_list_select_99');
+const person = (over = {}) => {
+  const sent = [];
+  return {
+    user: { id: '102', username: 'bo' }, guild: { id: '900', name: 'G' }, sent, deferred: false,
+    member: { permissions: { has: () => false }, roles: { cache: { some: () => false } } },
+    async deferUpdate() { this.deferred = true; },
+    async editReply(m) { sent.push(['edit', m]); },
+    async followUp(m) { sent.push(['followUp', m]); return { id: '1' }; },
+    ...over,
+  };
+};
+
+describe('buildEntryListMessage', () => {
+  const routes = (sw_status, extra = []) => makeRoutedConnection([
+    [/ORDER BY joined_at/, [{ discord_user_id: '101' }]],
+    [/SELECT sw_status/, sw_status === null ? [] : [{ sw_status }]],
+    ...extra,
+  ]);
+  const build = conn => buildEntryListMessage(conn, person(), { guildId: '900', storyId: 55 });
+
+  test('someone who left is told why, and their entries are not read', async () => {
+    const conn = routes(WRITER_STATUS.LEFT);
+    assert.equal(heading(await build(conn)), 'Only current writers in this story can edit their entries.');
+    assert.equal(conn.calls.length, 2);
+  });
+  test('Deleted Entries appears only when there are some to show', async () => {
+    const withDeleted = cnt => build(routes(WRITER_STATUS.ACTIVE, [[/COUNT\(\*\) AS cnt/, [{ cnt }]], [/LIMIT \? OFFSET/, [entry()]]]));
+    assert.ok(buttons(await withDeleted(1)).includes('story_edit_list_open_deleted_55'));
+    assert.ok(!buttons(await withDeleted(0)).includes('story_edit_list_open_deleted_55'));
+  });
+});
+
+describe('Enter Turn Number', () => {
+  test('the box', () => {
+    const json = buildEnterTurnModal(cfg, 55).toJSON();
+    assert.equal(json.title, 'Enter Turn Number');
+    assert.equal(json.components[0].label, 'Turn number (as shown in /story read)');
   });
 
-  test('empty result set returns the role-appropriate "no entries" message with no components', async () => {
-    const conn = makeFakeConnection([[], [
-      { config_key: 'txtEditMyEntriesNone', config_value: CFG.txtEditMyEntriesNone, guild_id: 1 },
-    ]]);
-    const msg = await buildEntryPickerMessage(conn, 1, 99, 0, 'author', 'discord123');
-    assert.equal(msg.content, CFG.txtEditMyEntriesNone);
-    assert.deepEqual(msg.components, []);
-  });
+  for (const typed of ['0', '7', 'eight', '3abc', '-1']) {
+    test(`"${typed}" in a six-turn story is refused with the range`, async () => {
+      const who = person({ customId: 'story_edit_list_turn_submit_55', fields: { getTextInputValue: () => typed } });
+      await handleEnterTurnSubmit(makeRoutedConnection([[/COUNT\(\*\) AS cnt/, [{ cnt: 6 }]]]), who);
+      assert.deepEqual(who.sent.map(([how, m]) => [how, m.content]), [['followUp', '❌ Enter a turn number between 1 and 6.']]);
+    });
+  }
 });

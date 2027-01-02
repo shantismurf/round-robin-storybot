@@ -241,3 +241,16 @@ export async function moveEntryToPosition(txn, entryId, targetPosition) {
 
   return { from: position, to: targetPosition };
 }
+
+/** How many turns a reader sees in this story: the top of the range a turn number can be in. */
+export async function countConfirmedEntries(connection, storyId) {
+  const [rows] = await connection.execute(
+    `SELECT COUNT(*) AS cnt
+     FROM story_entry se
+     JOIN turn t ON se.turn_id = t.turn_id
+     JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
+     WHERE sw.story_id = ? AND se.entry_status = ?`,
+    [storyId, ENTRY_STATUS.CONFIRMED]
+  );
+  return Number(rows[0]?.cnt ?? 0);
+}
