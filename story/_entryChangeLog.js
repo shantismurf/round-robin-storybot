@@ -1,8 +1,8 @@
 /**
  * entryChangeLog.js — writing the non-content rows of `story_entry_edit`.
  *
- * The table is a per-entry event log (migration 027): content versions, reorders and writer
- * changes, discriminated by `change_type`. A content version has `change_type` NULL, which is
+ * The table is a per-entry event log (migration 027): content versions, reorders, writer
+ * changes, deletions and restores (migration 033), discriminated by `change_type`. A content version has `change_type` NULL, which is
  * what every row held before 027, so the absence of a value is itself the meaning.
  *
  * Both sides of a change go on the row rather than only the previous value, because the history
@@ -50,6 +50,42 @@ export async function logEntryWriterChange(connection, { entryId, editorId, edit
     ]
   );
   log(`logEntryWriterChange: entry ${entryId} moved from writer ${previousWriter?.name} (${previousWriter?.id}) to ${newWriter?.name} (${newWriter?.id}) by ${editorName} (${editorId})`, { show: true, guildName });
+}
+
+// Deleting and restoring hold nothing but who and when, so both share one insert.
+async function logEntryStatusChange(connection, changeType, { entryId, editorId, editorName }) {
+  await connection.execute(
+    `INSERT INTO story_entry_edit (entry_id, content, edited_by, edited_by_name, change_type)
+     VALUES (?, NULL, ?, ?, ?)`,
+    [entryId, editorId, editorName, changeType]
+  );
+}
+
+/**
+ * Record a deletion. This row is also what decides who may restore the entry: a writer can bring
+ * back only what they deleted themselves (see deletedBySubquery).
+ */
+export async function logEntryDelete(connection, { entryId, editorId, editorName, guildName }) {
+  await logEntryStatusChange(connection, EDIT_CHANGE_TYPE.DELETE, { entryId, editorId, editorName });
+  log(`logEntryDelete: entry ${entryId} deleted by ${editorName} (${editorId})`, { show: false, guildName });
+}
+
+/** Record a restore, whichever route brought the entry back. */
+export async function logEntryRestore(connection, { entryId, editorId, editorName, guildName }) {
+  await logEntryStatusChange(connection, EDIT_CHANGE_TYPE.RESTORE, { entryId, editorId, editorName });
+  log(`logEntryRestore: entry ${entryId} restored by ${editorName} (${editorId})`, { show: false, guildName });
+}
+
+/**
+ * SQL for the Discord user who last deleted an entry, or NULL when nothing was recorded, which
+ * means a story admin deleted it before migration 033. Takes one parameter:
+ * EDIT_CHANGE_TYPE.DELETE.
+ */
+export function deletedBySubquery(entry = 'se') {
+  return `(SELECT see_del.edited_by
+            FROM story_entry_edit see_del
+            WHERE see_del.entry_id = ${entry}.story_entry_id AND see_del.change_type = ?
+            ORDER BY see_del.edit_id DESC LIMIT 1)`;
 }
 
 /**

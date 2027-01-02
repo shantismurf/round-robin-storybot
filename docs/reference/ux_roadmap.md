@@ -36,11 +36,11 @@ For system architecture and routing, see `system_roadmap.md`.
 /story read [story_id]
   → Paginated embed (splitAtParagraphs)
   → story_read_jump → page-select menu
-  → story_read_edit_<entryId> → opens the Story Edit session below (first page of each entry)
+  → story_read_edit_<entryId> → the edit panel in a message below the page (first page of each entry,
+    for story admins and the entry's current writer). After a save the page behind it updates too
   → story_read_download_noturns / story_read_download_withturns → html export, ephemeral file
   → story_read_download_entries → plain-text entries export, the file the whole-story import reads
   → story_read_post_public_* → posts to feed
-  → story_repost_entry_*
   → (the same three export buttons ride the close announcement, as
     story_export_close_noturns/withturns/entries_<storyId> — one shared row builder)
 
@@ -58,12 +58,8 @@ For system architecture and routing, see `system_roadmap.md`.
   → ⚠️ Unsaved Changes indicator (Part 1c) → shown on the panel, above Save Settings, only when a
     staged field (the four modals above) differs from what was loaded from the DB — Pause/Resume,
     Close/Open Joins, Close, and Reopen never trigger it, since none of them are staged
-  → story_manage_entries_open → Manage Entries panel: flat, paginated picker of every entry in
-    the story (all writers, includes deleted — story_manage_entries_list_select_<storyId>) →
-    picking an entry opens it directly in the Story Edit session (below) with manageMode: full
-    paging/history, plus admin-only Delete/Restore/Change Order/Change Writer buttons and a
-    "← Back to List" button
-  → story_manage_entries_import (on the picker) → modal with a file upload → the edited entries
+  → story_manage_entries_open → the entry list (see /story edit below), then the edit panel
+  → story_import_story_<storyId> (on the entry list) → modal with a file upload → the edited entries
     export comes back as the whole story: block order becomes the reading order, a changed writer
     name on a turn line re-credits that turn, a deleted block removes that turn. Refuses a file
     with any problem and reports every problem at once; otherwise a per-turn summary to confirm
@@ -90,30 +86,39 @@ Tag Submission Thread Post (in story thread)
     → filters: All Stories, Joinable Stories, My Stories, Active Stories, Paused Stories
 
 /story edit [story_id] [turn]
-  → turn given → chunkEntryContent → paginated edit modals
-  → turn omitted → entry picker (own CONFIRMED entries only, story_edit_mypick_select_<storyId>)
-    → picking an entry opens the same edit session below, with a "← Back to List" button added
-  → ONE panel, whatever opened it (command, either picker, or read's Edit button): buildEditMessage
-    takes no caller options for which buttons to show
-  → story_edit_prev / story_edit_next / story_edit_jump (page-select menu, same pattern as story_read_jump) → jump to any page directly
-  → story_edit_modal_* → entry updated
-  → story_edit_add_page → appends an empty page and opens it, so an entry can grow past its
-    current page count without save-and-reopen. Only on the last page of the entry, because it
-    appends to the end
-  → story_edit_browse_history / story_edit_restore_* → edit-history browse + revert to a version.
-    Reorders and writer changes appear here as change rows: no content, no paging, Restore
-    disabled
-  → story_edit_export_file → the entry as a plain .txt, first line carrying its turn ID
-  → story_edit_import_file → modal with a file upload → story_edit_import_confirm /
-    story_edit_import_cancel → replaces that entry's content, one confirmation first
-  → story_edit_next_entry_<entryId> (admins) → opens the next turn's entry in the same session.
-    On the panel itself, so it advances repeatedly — it used to be built only on the
-    after-a-save reply, which let it work exactly once (fixed 2026-10-23)
-  → (Manage Entries sessions only) story_edit_manage_delete / story_edit_manage_restore →
-    soft-delete / undelete, independent of edit history; story_edit_manage_order → modal, move
-    this turn to another position; story_edit_manage_writer → select menu, credit the turn to
-    another writer who has joined; story_edit_backlist → back to whichever picker (admin or
-    author) opened this session
+  → turn given → the edit panel
+  → turn omitted → the entry list (below), then the edit panel
+  Story suggestions: story admins see every story on the server, writers the stories they are still in
+
+Entry list (/story edit without a turn, and Manage Entries in /story manage)
+  Story admins (server admin, creator, story admin role) see every entry. Current writers (active or
+  paused) see their own. Former writers are told only current writers can edit.
+  → story_edit_list_select_live_<storyId> → pick an entry → the edit panel, with "← Back to List"
+  → story_edit_list_turn_<storyId> (Enter Turn Number) → modal → that turn's entry in the edit panel
+  → story_edit_list_open_deleted_<storyId> (Deleted Entries, only when there are some to show) →
+    the deleted list: all of them for a story admin, a writer's own deletions for a writer
+  Only live entries are on the main list, so its turn numbers match /story read
+
+Edit panel (Components V2): the same panel from every route, with buttons from the person's rights
+to the entry (story/_editAccess.js), read again on every click and save
+  → story_edit_prev / story_edit_next / story_edit_jump → page through a long entry
+  → story_edit_open_modal → text box for this page → story_edit_modal_* → saved. A page saved past
+    3,800 characters is split in two
+  → story_edit_add_page → appends an empty page and opens it. Only on the last page
+  → ⋯ menu:
+    story_edit_repost → posts the current text to the story thread
+    story_edit_export_file → the entry as a plain .txt, first line carrying its turn ID
+    story_edit_import_file → modal with a file upload → story_edit_import_confirm → replaces the text
+    story_edit_browse_history / story_edit_restore_* → history, and revert to a version. Moves,
+      writer changes, deletions and restores are change rows: nothing to page through or restore
+    story_edit_manage_order → modal, move this turn (story admins)
+    story_edit_manage_writer → select menu, credit the turn to another writer (story admins)
+    story_edit_manage_delete → confirmation in place of the panel → story_edit_delete_confirm_<entryId>
+      / story_edit_delete_cancel
+  → story_edit_manage_restore (on a deleted entry) → back to its old place. Writers can restore only
+    what they deleted themselves
+  → story_edit_next_entry_<entryId> (story admins) → the next turn's entry, keeping Back to List
+  → story_edit_backlist → the entry list
 
 /story tag [story_id]
   → Active writers only; opens tag submission modal
@@ -138,7 +143,8 @@ publication therefore does not rewrite when anything happened.
 - Two things write the order: Change Order on one turn (`story_edit_manage_order`), and the
   whole-story import, where the block order in the uploaded file becomes the order outright.
 - Both are logged in `story_entry_edit` (migration 027) and show up as change rows in an entry's
-  History, alongside content versions.
+  History, alongside content versions. So are deletions and restores (migration 033), from the panel
+  or the import.
 
 ### Story feed announcements
 

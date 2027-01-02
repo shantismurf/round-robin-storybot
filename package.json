@@ -1,6 +1,6 @@
 {
   "name": "round-robin-storybot",
-  "version": "3.16.5",
+  "version": "3.17.0",
   "description": "A Discord bot to run round-robin collaborative stories",
   "type": "module",
   "main": "index.js",
@@ -20,7 +20,7 @@
     "node": ">=16"
   },
   "dependencies": {
-    "discord.js": "^14.26.4",
+    "discord.js": "^14.29.0",
     "marked": "^17.0.4",
     "mysql2": "^3.15.3"
   }

@@ -1,13 +1,15 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, MessageFlags } from 'discord.js';
-import { getConfigValue, log, resolveStoryId, chunkEntryContent, checkIsAdmin, checkIsCreator, discordTimestamp, replaceTemplateVariables } from '../utilities.js';
+import { getConfigValue, log, resolveStoryId, discordTimestamp, replaceTemplateVariables } from '../utilities.js';
 import { generateStoryExport } from './export.js';
 import { isRestricted, ratingBadgeKey } from './_metadata.js';
-import { pendingReadData, lastReadPage, pendingEditData } from './_state.js';
-import { buildEditMessage, buildEntryModal, EDIT_PANEL_CONFIG_KEYS } from './edit.js';
+import { pendingReadData, lastReadPage } from './_state.js';
+import { openEditSession } from './edit.js';
+import { readStoryStanding } from './_editAccess.js';
+import { countWords } from './_wordCount.js';
 import { handleEntriesTextExportButton } from './_exportText.js';
 import { buildEntryEmbed, buildEntryPages, stepImagePage, ENTRY_FOOTER_KEYS } from './_entryRenderer.js';
 import { withFreshAttachmentUrls } from './_exportImages.js';
-import { WRITER_STATUS, ENTRY_STATUS } from '../constants.js';
+import { ENTRY_STATUS } from '../constants.js';
 import { turnNumberSubquery, entryOrderSort } from './_entryOrder.js';
 import { sumStoredWords } from './_entryContent.js';
 
@@ -15,8 +17,7 @@ export { pendingReadData, lastReadPage };
 
 // Build the pages array for a read session from raw story entries.
 // editInfoMap: Map<story_entry_id, { editedByName, editedAt }> — populated by handleRead for footnotes
-// hasAnyEditSet: Set<story_entry_id> — entries with any edit history (before grace-period filter)
-export function buildPages(entries, showAuthors, editInfoMap = new Map(), hasAnyEditSet = new Set(), sceneBreakDivider = null) {
+export function buildPages(entries, showAuthors, editInfoMap = new Map(), sceneBreakDivider = null) {
   const pages = [];
   const turnMap = new Map();
   for (const row of entries) {
@@ -51,7 +52,6 @@ export function buildPages(entries, showAuthors, editInfoMap = new Map(), hasAny
         ...p,
         originalAuthorId: turn.originalAuthorId,
         createdAt: turn.createdAt,
-        hasHistory: hasAnyEditSet.has(turn.storyEntryId),
       });
     }
   }
@@ -64,8 +64,9 @@ export function buildReadEmbed(session, pageIndex) {
   const page = session.pages[pageIndex];
   const totalPages = session.pages.length;
 
+  // Only whether to offer the button: the click checks the person's rights again.
   const canEdit = page.isFirstChunk && (
-    session.isAdmin || page.originalAuthorId === session.userId
+    session.isAdminOrCreator || (session.isCurrentWriter && page.originalAuthorId === session.userId)
   );
 
   // Extra rows injected after the standard nav row
@@ -98,7 +99,7 @@ export function buildReadEmbed(session, pageIndex) {
     );
   }
 
-  // Utility row: Edit (contextual) + Export + optional Repost
+  // Utility row: Edit (contextual) + Export
   const utilityButtons = [];
   if (canEdit) {
     utilityButtons.push(
@@ -108,9 +109,8 @@ export function buildReadEmbed(session, pageIndex) {
         .setStyle(ButtonStyle.Secondary)
     );
   }
-  // Two HTML exports (for posting) plus the plain-text one (for editing). With Edit and Repost
-  // both contextual, this row reaches exactly Discord's 5-component maximum — a sixth button
-  // here has to go in a row of its own.
+  // Two HTML exports (for posting) plus the plain-text one (for editing). With
+  // Edit this row has four of the five buttons Discord allows.
   utilityButtons.push(
     new ButtonBuilder()
       .setCustomId('story_read_download_noturns')
@@ -125,14 +125,6 @@ export function buildReadEmbed(session, pageIndex) {
       .setLabel(session.btnExportForEditing)
       .setStyle(ButtonStyle.Secondary)
   );
-  if (session.pendingRepostEntryId && session.pendingRepostEntryId === page.storyEntryId && page.isFirstChunk) {
-    utilityButtons.push(
-      new ButtonBuilder()
-        .setCustomId(`story_repost_entry_${session.pendingRepostEntryId}`)
-        .setLabel(session.btnRepostEntry)
-        .setStyle(ButtonStyle.Secondary)
-    );
-  }
   extraButtons.push(new ActionRowBuilder().addComponents(...utilityButtons));
 
   // Tag row: Submit Tag for active writers; View Proposed Tags for all; Manage Tags for creator/admin
@@ -242,7 +234,6 @@ if (isConfigured) {
 
     // Batched query for edit footnotes — one query for all entries, avoids per-entry lookups
     const editInfoMap = new Map();
-    let hasAnyEditSet = new Set();
     const entryIds = entries.map(e => e.story_entry_id);
     if (entryIds.length > 0) {
       const placeholders = entryIds.map(() => '?').join(',');
@@ -257,10 +248,7 @@ if (isConfigured) {
          ) latest ON see.entry_id = latest.entry_id AND see.edited_at = latest.max_edited_at`,
         entryIds
       );
-      // Build hasAnyEditSet from raw rows before grace-period filter so History button is accurate
-      hasAnyEditSet = new Set(editRows.map(r => r.entry_id));
       for (const row of editRows) {
-        hasAnyEditSet.add(row.entry_id); // track before grace-period filter
         const entry = entries.find(e => e.story_entry_id === row.entry_id);
         if (!entry) continue;
         const createdMs = new Date(entry.created_at).getTime();
@@ -274,22 +262,14 @@ if (isConfigured) {
       }
     }
 
-    // Build content map for read-path edit session (entryId → full content string)
+    // Stored text by entry, so an edit can work out how far the story's word count moved
     const contentMap = new Map();
     for (const entry of entries) {
       contentMap.set(entry.story_entry_id, entry.content);
     }
 
-    // Check admin/creator status and active writer for tag buttons
-    const [isAdmin, isCreator] = await Promise.all([
-      checkIsAdmin(connection, interaction, guildId),
-      checkIsCreator(connection, storyId, interaction.user.id)
-    ]);
-    const [writerRows] = await connection.execute(
-      `SELECT story_writer_id FROM story_writer WHERE story_id = ? AND discord_user_id = ? AND sw_status = ?`,
-      [storyId, interaction.user.id, WRITER_STATUS.ACTIVE]
-    );
-    const isActiveWriter = writerRows.length > 0;
+    // Story admins and current writers get Edit, active writers get Submit Tag.
+    const standing = await readStoryStanding(connection, interaction, guildId, storyId);
 
     const [[{ pendingTagCount }]] = await connection.execute(
       `SELECT COUNT(*) AS pendingTagCount FROM story_tag_submission WHERE story_id = ? AND submission_status = 'pending'`,
@@ -315,7 +295,7 @@ if (isConfigured) {
     // only: contentMap above keeps the stored content for the edit session.
     const freshContent = await withFreshAttachmentUrls(interaction.client?.rest, entries.map(e => e.content), { guildName: interaction.guild?.name });
     const displayEntries = entries.map((e, i) => ({ ...e, content: freshContent[i] }));
-    const pages = buildPages(displayEntries, story.show_authors, editInfoMap, hasAnyEditSet, story.scene_break_divider);
+    const pages = buildPages(displayEntries, story.show_authors, editInfoMap, story.scene_break_divider);
 
     const savedPage = lastReadPage.get(`${interaction.user.id}_${storyId}`) ?? 0;
     const startPage = Math.min(savedPage, pages.length - 1);
@@ -324,7 +304,8 @@ if (isConfigured) {
     const session = {
       pages, contentMap, currentPage: startPage, storyId, guildStoryId: story.guild_story_id,
       title: titleWithRating, wordCount, guildId, userId: interaction.user.id,
-      isAdmin, isAdminOrCreator: isAdmin || isCreator, isActiveWriter,
+      isAdminOrCreator: standing.isStoryAdmin, isCurrentWriter: standing.isCurrentWriter,
+      isActiveWriter: standing.isActiveWriter, sceneBreakDivider: story.scene_break_divider,
       pendingTagCount: Number(pendingTagCount),
       btnSubmitTagRead, btnViewProposedTags, btnManageTags,
       btnExportNoBreaks, btnExportWithBreaks, btnExportForEditing, btnEditOpen,
@@ -340,68 +321,57 @@ if (isConfigured) {
   }
 }
 
+/** Edit in /story read: opens the edit panel in a message of its own below the page. */
 export async function handleReadEditButton(connection, interaction, session, entryId) {
-  // Load state entirely from the read session — no DB query needed, so showModal can be
-  // the first (and only) response to this interaction within the 3-second window.
-  const page = session.pages.find(p => p.storyEntryId === entryId && p.isFirstChunk);
-  const fullContent = session.contentMap?.get(entryId) ?? null;
-  log(`handleReadEditButton: entryId=${entryId} hasPage=${!!page} hasContent=${fullContent !== null}`, { show: false, guildName: interaction?.guild?.name });
-
-  if (!page || fullContent === null) {
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    await interaction.editReply({ content: await getConfigValue(connection, 'txtReadEntryNotFound', session?.guildId ?? interaction.guild.id) });
-    return;
-  }
-
-  const chunks = chunkEntryContent(fullContent);
-  const storyTitle = session.title.length > 50 ? session.title.slice(0, 50) + '…' : session.title;
-
-  const isMultiChunk = chunks.length > 1;
-
-  pendingEditData.set(interaction.user.id, {
-    entryId,
-    entryStatus: 'confirmed',
-    storyId: session.storyId,
-    guildId: session.guildId,
-    originalAuthorId: page.originalAuthorId,
-    createdAt: null,
-    currentContent: fullContent,
-    chunks,
-    chunkPage: 0,
-    hasHistory: page.hasHistory,
-    historyPage: 0,
-    turnNumber: page.turnNumber,
-    storyTitle,
-    guildStoryId: session.guildStoryId,
-    originalInteraction: interaction,
-    fromReadPath: !isMultiChunk,
+  log(`handleReadEditButton: entry ${entryId} in story ${session.storyId} for ${interaction.user.username}`, { show: false, guildName: interaction?.guild?.name });
+  // Deferred as an update, not a reply, so this click can still redraw the page after a save.
+  await interaction.deferUpdate();
+  await openEditSession(connection, interaction, {
+    guildId: session.guildId, storyId: session.storyId, entryId, source: 'read', read: { session, interaction },
   });
+}
 
-  // Both branches render edit.js's own panel/modal, so they read the same key set it does —
-  // EDIT_PANEL_CONFIG_KEYS rather than a copy of the list that goes stale when a key is added there.
-  const editCfg = await getConfigValue(connection, EDIT_PANEL_CONFIG_KEYS, session.guildId);
-  const editState = pendingEditData.get(interaction.user.id);
-  if (editState) editState.editCfg = editCfg;
+/**
+ * After an entry's text is saved, bring this person's open /story read session up to date: the
+ * entry's pages and word count, and the story total, which moves by the difference. The saved
+ * row's word_count came from updateEntryContent(), so a fresh /story read gives the same figure.
+ *
+ * The page on screen is redrawn too when the panel was opened from it in the last 15 minutes.
+ * After that Discord no longer accepts the edit, and the new text shows when a page is turned.
+ */
+export async function syncReadSession(interaction, state) {
+  const session = pendingReadData.get(interaction.user.id);
+  if (!session || String(session.storyId) !== String(state.storyId)) return;
 
-  if (isMultiChunk) {
-    // Multi-chunk: show the paginated edit embed so all pages are reachable
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    await interaction.editReply(
-      buildEditMessage(chunks, 0, page.hasHistory, page.turnNumber, storyTitle, session.guildStoryId, editCfg)
-    );
-  } else {
-    // Single chunk: open modal directly — no embed needed.
-    // No defer — showModal must be the first response.
-    // Shares edit.js's buildEntryModal rather than assembling a second copy here: this one had
-    // its own hard-coded title, label and hint, and its hint described the save-and-reopen
-    // workaround that Add Page replaces.
-    if (!editState) {
-      return await interaction.reply({
-        content: await getConfigValue(connection, 'txtEditSessionExpired', session.guildId),
-        flags: MessageFlags.Ephemeral
-      });
-    }
-    await interaction.showModal(buildEntryModal(editState));
+  const isEntryPage = p => String(p.storyEntryId) === String(state.entryId);
+  const first = session.pages.findIndex(isEntryPage);
+  if (first === -1) return; // restored since the page was opened
+
+  const newContent = state.currentContent;
+  const newWords = countWords(newContent);
+  session.wordCount = (session.wordCount ?? 0) + newWords - countWords(session.contentMap.get(session.pages[first].storyEntryId) ?? '');
+  session.contentMap.set(session.pages[first].storyEntryId, newContent);
+
+  const old = session.pages[first];
+  const oldCount = session.pages.filter(isEntryPage).length;
+  const fresh = buildEntryPages(newContent, {
+    turnNumber: old.turnNumber, writerName: old.writerName, showAuthors: old.writerName !== null,
+    entryWords: newWords, storyEntryId: old.storyEntryId, editInfo: old.editInfo,
+    sceneBreakDivider: session.sceneBreakDivider,
+  }).map(p => ({ ...p, originalAuthorId: old.originalAuthorId, createdAt: old.createdAt }));
+  session.pages.splice(first, oldCount, ...fresh);
+  session.imagePageIndex = 0;
+
+  // Keep the reader on the page they were on: past this entry the pages shifted, and inside it
+  // there may be fewer than before.
+  if (session.currentPage >= first + oldCount) session.currentPage += fresh.length - oldCount;
+  else if (session.currentPage >= first) session.currentPage = Math.min(session.currentPage, first + fresh.length - 1);
+
+  if (state.read?.session !== session) return;
+  try {
+    await state.read.interaction.editReply(buildReadEmbed(session, session.currentPage));
+  } catch (err) {
+    log(`syncReadSession: /story read page not redrawn for entry ${state.entryId} (user ${interaction.user.username}), most likely opened over 15 minutes ago: ${err?.message ?? err}`, { show: false, guildName: interaction?.guild?.name });
   }
 }
 
@@ -415,7 +385,6 @@ export async function handleReadNav(connection, interaction) {
     return;
   }
 
-  // story_read_edit_<entryId> — opens edit session; full handler wired in Step 4
   if (interaction.customId.startsWith('story_read_edit_')) {
     const entryId = interaction.customId.split('_').at(-1); // keep as string — DB returns BIGINT as string (bigNumberStrings: true)
     await handleReadEditButton(connection, interaction, session, entryId);

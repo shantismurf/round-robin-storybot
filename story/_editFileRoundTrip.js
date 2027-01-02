@@ -6,10 +6,10 @@
  * pages because Discord's text input cannot hold more, so a change spanning a page seam has to
  * be made twice and a global find-and-replace cannot be made at all.
  *
- * Two buttons, not one. The gap between downloading and uploading is "several minutes, if not
+ * Two menu items, not one. The gap between downloading and uploading is "several minutes, if not
  * hours or days" (LeeAnn, 2026-10-21), and a button on the export message would be dead long
  * before then — a Discord interaction token lives about fifteen minutes. So the upload entry
- * point has to be a button on the panel itself, which the editor reopens when the file is ready.
+ * point has to be on the panel itself, which the editor reopens when the file is ready.
  *
  * The file format is the whole-story export's, narrowed to one entry: the
  * `[[turn N | #id | writer]]` delimiter as the first line, the prose, then the
@@ -25,7 +25,7 @@ import {
   ModalBuilder, LabelBuilder, FileUploadBuilder,
 } from 'discord.js';
 import { getConfigValue, log, replaceTemplateVariables, chunkEntryContent, configColor } from '../utilities.js';
-import { promoteToPanel } from './_editPanelReply.js';
+import { replacePanel } from './_editPanelReply.js';
 import { buildEntryDelimiter, parseEntryDelimiter, buildExportStamp, parseExportStamp } from './_exportText.js';
 import { buildExportFilename } from './_exportData.js';
 import { resolveMentionsToPlainText } from './_entryMarkup.js';
@@ -170,21 +170,6 @@ export async function readConflictingEdit(connection, entryId, exportedAt) {
 // ---------------------------------------------------------------------------
 // Panel actions
 // ---------------------------------------------------------------------------
-
-/** The two file buttons. Offered to authors as well as admins: cross-page editing is exactly
- *  the problem a writer with a long entry has. */
-export function buildFileRoundTripButtons(cfg) {
-  return [
-    new ButtonBuilder()
-      .setCustomId('story_edit_export_file')
-      .setLabel(cfg.btnEditExportFile)
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId('story_edit_import_file')
-      .setLabel(cfg.btnEditImportFile)
-      .setStyle(ButtonStyle.Secondary),
-  ];
-}
 
 /** The turn line for the entry a panel session has open, for the modal hint and the mismatch
  *  message. Read fresh, because a reorder moves the turn number in it. */
@@ -365,7 +350,9 @@ export async function handleImportModalSubmit(connection, interaction, state) {
  * replaces it. One transaction, the same order the modal save uses, so the version the editor
  * can restore always exists before the thing it would restore over.
  */
-// `buildPanel` is story/edit.js's buildEditMessageForState, passed in rather than imported: this
+// Returns whether anything was saved.
+//
+// `buildPanel` is story/_editPanel.js's buildEditPanel, passed in rather than imported: this
 // module's config keys are part of EDIT_PANEL_CONFIG_KEYS now, and a module cycle between the two
 // leaves that list uninitialised depending on which file is loaded first.
 export async function handleImportConfirm(connection, interaction, state, buildPanel) {
@@ -373,7 +360,7 @@ export async function handleImportConfirm(connection, interaction, state, buildP
   const staged = state.pendingImport;
   if (!staged) {
     log(`handleImportConfirm: nothing staged for entry ${state.entryId} (session expired or already applied)`, { show: true, guildName });
-    return;
+    return false;
   }
   log(`handleImportConfirm entry: entry ${state.entryId} from ${staged.filename} by ${interaction.user.username}`, { show: false, guildName });
 
@@ -403,22 +390,15 @@ export async function handleImportConfirm(connection, interaction, state, buildP
 
   log(`handleImportConfirm: entry ${state.entryId} replaced from ${staged.filename} by ${interaction.user.username} (${previousContent.length} -> ${staged.content.length} chars)`, { show: true, guildName });
 
-  // Same follow-up as a saved edit: the entry's thread post is now stale, so offer the repost.
-  const editMsg = buildPanel(state);
-  const repostRow = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`story_repost_entry_${state.entryId}`)
-      .setLabel(await getConfigValue(connection, 'btnRepostEntry', state.guildId))
-      .setStyle(ButtonStyle.Secondary)
-  );
-  // Save Changes sits on the confirm message, not the panel, so the confirm becomes the
-  // updated panel. Redrawing the old panel instead needed the token from when it was opened,
-  // which Discord kills after 15 minutes -- and a file round trip routinely takes longer.
-  await promoteToPanel(interaction, state, {
-    ...editMsg,
+  // Save Changes sits on the confirm message, not the panel, so an updated panel is sent and both
+  // are deleted. Redrawing the old panel instead needed the token from when it was opened, which
+  // Discord kills after 15 minutes -- and a file round trip routinely takes longer.
+  await replacePanel(interaction, state, buildPanel(state));
+  await interaction.followUp({
     content: replaceTemplateVariables(state.editCfg.txtEditImportSuccess, {
       turn_number: String(state.turnNumber),
     }),
-    components: [...editMsg.components, repostRow],
+    flags: MessageFlags.Ephemeral,
   });
+  return true;
 }

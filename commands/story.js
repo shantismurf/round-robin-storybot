@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, MessageFlags, InteractionContextType } from 'discord.js';
+import { checkIsStoryAdmin } from '../story/_editAccess.js';
 import { getConfigValue, log, resolveStoryId, checkIsAdmin, storyLastActivitySQL } from '../utilities.js';
-import { STORY_STATUS, TURN_STATUS, WRITER_STATUS, ENTRY_STATUS } from '../constants.js';
+import { STORY_STATUS, TURN_STATUS, WRITER_STATUS, ENTRY_STATUS, CURRENT_WRITER_STATUSES } from '../constants.js';
 
 // Sub-command handlers
 import { handleAddStory, handleAddStoryModalSubmit, handleAddStoryButton } from '../story/add.js';
@@ -8,11 +9,11 @@ import { handleJoin, handleJoinSetAO3Button, handleJoinAO3ModalSubmit, handleJoi
 import { handleWrite, handleWriteModalSubmit, handleEntryConfirmation, handleViewLastEntry, handleFinalizeEntry, handleFinalizeConfirm, handleFinalizeImageConfirm, handlePreviewNav, handleSkipTurn, handleSkipConfirm, handleThreadDeleteNow } from '../story/write.js';
 import { pendingPreviewData } from '../story/_state.js';
 import { handleRead, handleReadNav } from '../story/read.js';
-import { handleEdit, handleEditButton, handleEditModalSubmit, handleChangeOrderModalSubmit, handleImportFileModalSubmit, handleRepostEntry } from '../story/edit.js';
+import { handleEdit, handleEditButton, handleEditModalSubmit, handleChangeOrderModalSubmit, handleImportFileModalSubmit } from '../story/edit.js';
 import { handleImportStoryButton, handleImportStoryModalSubmit } from '../story/_importStory.js';
 import { handleListStories, handleListNavigation, handleFilterButton, renderStoryListReply } from '../story/list.js';
 import { handleManage, handleManageButton, handleTurnActionSelectMenu, handleTagReviewButton, handleManageModalSubmit } from '../story/manage.js';
-import { handleManageEntriesButton, handleManageEntriesSelectMenu } from '../story/_manageEntries.js';
+import { handleEntryListButton, handleEntryListSelect, handleEnterTurnSubmit } from '../story/_manageEntries.js';
 import { handleTagCommand, handleTagSubmit, handleTagSubmitModalSubmit, handleViewTagsNav, handleEditTagsButton, handleViewProposedTags, handleTagDeleteButton, handleTagDeleteConfirm, handleTagDeleteCancel, handleTagManageButton, handleTagReviewNav } from '../story/tags.js';
 import { handleClose, handleCloseConfirm, handleCloseCancel, handleCloseExportButton } from '../story/close.js';
 import { handleTimeleft, handleRequestMoreTime } from '../story/timeleft.js';
@@ -217,6 +218,8 @@ async function handleModalSubmit(connection, interaction) {
       connection, interaction,
       parseInt(interaction.customId.replace('story_import_story_submit_', ''), 10)
     );
+  } else if (interaction.customId.startsWith('story_edit_list_turn_submit_')) {
+    await handleEnterTurnSubmit(connection, interaction);
   } else if (interaction.customId.startsWith('story_edit_modal_')) {
     await handleEditModalSubmit(connection, interaction);
   } else if (interaction.customId.startsWith('story_tag_submit_modal_')) {
@@ -290,8 +293,8 @@ async function handleButtonInteraction(connection, interaction) {
     await handleRequestMoreTime(connection, interaction);
   } else if (interaction.customId.startsWith('story_read_post_public_')) {
     await handleExportPostPublic(connection, interaction);
-  } else if (interaction.customId.startsWith('story_repost_entry_')) {
-    await handleRepostEntry(connection, interaction);
+  } else if (interaction.customId.startsWith('story_edit_list_')) {
+    await handleEntryListButton(connection, interaction);
   } else if (interaction.customId.startsWith('story_edit_')) {
     await handleEditButton(connection, interaction);
   } else if (interaction.customId.startsWith('story_read_')) {
@@ -350,12 +353,11 @@ async function handleSelectMenuInteraction(connection, interaction) {
     await handleReadNav(connection, interaction);
 
   } else if (interaction.customId === 'story_edit_jump'
-      || interaction.customId === 'story_edit_writer_select'
-      || interaction.customId.startsWith('story_edit_mypick_select_')) {
+      || interaction.customId === 'story_edit_writer_select') {
     await handleEditButton(connection, interaction);
 
-  } else if (interaction.customId.startsWith('story_manage_entries_list_select_')) {
-    await handleManageEntriesSelectMenu(connection, interaction);
+  } else if (interaction.customId.startsWith('story_edit_list_select_')) {
+    await handleEntryListSelect(connection, interaction);
   } else if (interaction.customId.startsWith('story_manage_ta_') && interaction.customId.endsWith('_select')) {
     await handleTurnActionSelectMenu(connection, interaction);
   }
@@ -498,15 +500,28 @@ async function handleAutocomplete(connection, interaction) {
       );
 
     } else if (subcommand === 'edit') {
-      [rows] = await connection.execute(
-        `SELECT DISTINCT s.guild_story_id, s.title FROM story s
-         JOIN story_writer sw ON sw.story_id = s.story_id AND sw.discord_user_id = ?
-         JOIN turn t ON t.story_writer_id = sw.story_writer_id
-         JOIN story_entry se ON se.turn_id = t.turn_id AND se.entry_status = ?
-         WHERE s.guild_id = ? AND (s.title LIKE ? OR CAST(s.guild_story_id AS CHAR) LIKE ?)
-         ORDER BY ${storyLastActivitySQL()} DESC LIMIT 25`,
-        [interaction.user.id, ENTRY_STATUS.CONFIRMED, guildId, typed, typedPrefix]
-      );
+      if (isAdmin) {
+        [rows] = await connection.execute(
+          `SELECT s.guild_story_id, s.title FROM story s
+           WHERE s.guild_id = ? AND (s.title LIKE ? OR CAST(s.guild_story_id AS CHAR) LIKE ?)
+           ORDER BY ${storyLastActivitySQL()} DESC LIMIT 25`,
+          [guildId, typed, typedPrefix]
+        );
+      } else {
+        // Stories this person is still in and has written for, or that they created. Deleted
+        // entries count, so a writer can get back to one to restore it.
+        [rows] = await connection.execute(
+          `SELECT s.guild_story_id, s.title FROM story s
+           WHERE s.guild_id = ? AND (s.title LIKE ? OR CAST(s.guild_story_id AS CHAR) LIKE ?)
+             AND EXISTS (SELECT 1 FROM story_writer sw
+               WHERE sw.story_id = s.story_id AND sw.discord_user_id = ? AND sw.sw_status IN (?,?)
+                 AND (sw.story_writer_id = (SELECT MIN(story_writer_id) FROM story_writer WHERE story_id = s.story_id)
+                   OR EXISTS (SELECT 1 FROM turn t JOIN story_entry se ON se.turn_id = t.turn_id
+                     WHERE t.story_writer_id = sw.story_writer_id AND se.entry_status IN (?,?))))
+           ORDER BY ${storyLastActivitySQL()} DESC LIMIT 25`,
+          [guildId, typed, typedPrefix, interaction.user.id, ...CURRENT_WRITER_STATUSES, ENTRY_STATUS.CONFIRMED, ENTRY_STATUS.DELETED]
+        );
+      }
 
     } else if (subcommand === 'tag') {
       [rows] = await connection.execute(
@@ -537,7 +552,7 @@ async function handleAutocomplete(connection, interaction) {
     const typed = String(focusedOption.value);
     let rows;
 
-    if (isAdmin) {
+    if (await checkIsStoryAdmin(connection, interaction, guildId, storyId)) {
       [rows] = await connection.execute(
         `SELECT turn_number, discord_display_name, content FROM (
            SELECT

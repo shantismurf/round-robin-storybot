@@ -1,13 +1,12 @@
 import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, StringSelectMenuBuilder, MessageFlags } from 'discord.js';
-import { getConfigValue, log, replaceTemplateVariables, discordTimestamp, configColor } from '../utilities.js';
+import { getConfigValue, log, replaceTemplateVariables, discordTimestamp } from '../utilities.js';
 import { PickNextWriter, NextTurn, skipActiveTurn, endTurnThread, postStoryThreadActivity } from './_turn.js';
 import { notifyTurnWriter, notifyTurnClosed } from './_writerNotice.js';
 import { getActiveThreadId } from '../storybot.js';
 import { updateStoryStatusMessage } from './_storyStatus.js';
-import { TURN_STATUS, WRITER_STATUS, ENTRY_STATUS, STORY_MODE } from '../constants.js';
+import { TURN_STATUS, WRITER_STATUS, STORY_MODE } from '../constants.js';
 import { loadActiveTurnContext, refreshWelcomePost } from './_turnThread.js';
 import { scheduleTurnJobs } from './_turnRetime.js';
-import { turnNumberSubquery } from './_entryOrder.js';
 
 // Keyed by admin user ID — holds context for the pending turn action
 const pendingTurnActionData = new Map();
@@ -165,40 +164,6 @@ export async function handleTurnActionButton(connection, interaction, manageStat
       new ButtonBuilder().setCustomId('story_manage_ta_confirmcancel').setLabel(cfg.btnCancel).setStyle(ButtonStyle.Secondary)
     );
     await interaction.reply({ content: msg, components: [row], flags: MessageFlags.Ephemeral });
-
-  } else if (customId === 'story_manage_ta_deleteentry') {
-    log(`handleTurnActionButton: deleteentry — showing modal`, { show: false, guildName: interaction?.guild?.name });
-    const cfg = await getConfigValue(connection, ['txtTurnDeleteEntryModalTitle', 'lblTurnDeleteEntryTurn', 'txtTurnDeleteEntryPlaceholder'], guildId);
-    const modal = new ModalBuilder()
-      .setCustomId('story_manage_ta_deleteentry_modal')
-      .setTitle(cfg.txtTurnDeleteEntryModalTitle)
-      .addComponents(new ActionRowBuilder().addComponents(
-        new TextInputBuilder()
-          .setCustomId('turn_number')
-          .setLabel(cfg.lblTurnDeleteEntryTurn)
-          .setStyle(TextInputStyle.Short)
-          .setRequired(true)
-          .setPlaceholder(cfg.txtTurnDeleteEntryPlaceholder)
-      ));
-    pendingTurnActionData.set(adminId, { action: 'deleteentry', storyId, guildId });
-    await interaction.showModal(modal);
-
-  } else if (customId === 'story_manage_ta_restoreentry') {
-    log(`handleTurnActionButton: restoreentry — showing modal`, { show: false, guildName: interaction?.guild?.name });
-    const cfg = await getConfigValue(connection, ['txtTurnRestoreEntryModalTitle', 'lblTurnRestoreEntryId', 'txtTurnRestoreEntryPlaceholder'], guildId);
-    const modal = new ModalBuilder()
-      .setCustomId('story_manage_ta_restoreentry_modal')
-      .setTitle(cfg.txtTurnRestoreEntryModalTitle)
-      .addComponents(new ActionRowBuilder().addComponents(
-        new TextInputBuilder()
-          .setCustomId('entry_id')
-          .setLabel(cfg.lblTurnRestoreEntryId)
-          .setStyle(TextInputStyle.Short)
-          .setRequired(true)
-          .setPlaceholder(cfg.txtTurnRestoreEntryPlaceholder)
-      ));
-    pendingTurnActionData.set(adminId, { action: 'restoreentry', storyId, guildId });
-    await interaction.showModal(modal);
     }
   } catch (error) {
     log(`handleTurnActionButton failed for customId=${customId} story=${storyId}: ${error?.stack ?? error}`, { show: true, guildName: interaction?.guild?.name });
@@ -484,112 +449,6 @@ export async function handleTurnActionModal(connection, interaction, manageState
 
     } catch (error) {
       log(`handleTurnActionModal extend failed for story ${storyId}: ${error?.stack ?? error}`, { show: true, guildName: interaction?.guild?.name });
-      pendingTurnActionData.delete(adminId);
-      await interaction.reply({ content: await getConfigValue(connection, 'errProcessingRequest', guildId), flags: MessageFlags.Ephemeral });
-    }
-
-  } else if (customId === 'story_manage_ta_deleteentry_modal') {
-    const raw = interaction.fields.getTextInputValue('turn_number');
-    const turnNumber = parseInt(raw, 10);
-    log(`handleTurnActionModal: deleteentry — turnNumber=${turnNumber}`, { show: false, guildName: interaction?.guild?.name });
-
-    if (isNaN(turnNumber) || turnNumber < 1) {
-      pendingTurnActionData.delete(adminId);
-      return await interaction.reply({ content: await getConfigValue(connection, 'txtTurnDeleteEntryInvalidNumber', guildId), flags: MessageFlags.Ephemeral });
-    }
-
-    try {
-      const [entryRows] = await connection.execute(
-        `SELECT se.story_entry_id, se.content, sw.discord_display_name
-         FROM story_entry se
-         JOIN turn t ON se.turn_id = t.turn_id
-         JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
-         WHERE sw.story_id = ? AND se.entry_status = ?
-           AND ${turnNumberSubquery()} = ?`,
-        [storyId, ENTRY_STATUS.CONFIRMED, ENTRY_STATUS.CONFIRMED, turnNumber]
-      );
-      log(`handleTurnActionModal: deleteentry — found ${entryRows.length} entries for turn ${turnNumber}`, { show: false, guildName: interaction?.guild?.name });
-
-      if (entryRows.length === 0) {
-        pendingTurnActionData.delete(adminId);
-        return await interaction.reply({ content: await getConfigValue(connection, 'txtEditEntryNotFound', guildId), flags: MessageFlags.Ephemeral });
-      }
-
-      const entry = entryRows[0];
-      const preview = entry.content.length > 300 ? entry.content.slice(0, 300) + '…' : entry.content;
-
-      const [deleteCfg] = await Promise.all([
-        getConfigValue(connection, ['txtTurnDeleteEntryConfirmTitle', 'txtTurnDeleteEntryConfirmNote', 'btnTurnDeleteEntryConfirm', 'btnCancel', 'cfgWarningColor'], guildId)
-      ]);
-      const embed = new EmbedBuilder()
-        .setTitle(replaceTemplateVariables(deleteCfg.txtTurnDeleteEntryConfirmTitle, { turn_number: turnNumber, writer_name: entry.discord_display_name }))
-        .setDescription(preview)
-        .addFields({ name: '​', value: deleteCfg.txtTurnDeleteEntryConfirmNote });
-      const warningColor = configColor(deleteCfg, 'cfgWarningColor', 'deleteentry confirm');
-      if (warningColor !== null) embed.setColor(warningColor);
-
-      const row = new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId(`storyadmin_deleteentry_confirm_${entry.story_entry_id}`)
-          .setLabel(deleteCfg.btnTurnDeleteEntryConfirm)
-          .setStyle(ButtonStyle.Danger),
-        new ButtonBuilder()
-          .setCustomId('storyadmin_deleteentry_cancel')
-          .setLabel(deleteCfg.btnCancel)
-          .setStyle(ButtonStyle.Secondary)
-      );
-
-      pendingTurnActionData.delete(adminId);
-      await interaction.reply({ embeds: [embed], components: [row], flags: MessageFlags.Ephemeral });
-
-    } catch (error) {
-      log(`handleTurnActionModal deleteentry failed for story ${storyId}: ${error?.stack ?? error}`, { show: true, guildName: interaction?.guild?.name });
-      pendingTurnActionData.delete(adminId);
-      await interaction.reply({ content: await getConfigValue(connection, 'errProcessingRequest', guildId), flags: MessageFlags.Ephemeral });
-    }
-
-  } else if (customId === 'story_manage_ta_restoreentry_modal') {
-    const raw = interaction.fields.getTextInputValue('entry_id');
-    const entryId = parseInt(raw, 10);
-    log(`handleTurnActionModal: restoreentry — entryId=${entryId}`, { show: false, guildName: interaction?.guild?.name });
-
-    if (isNaN(entryId) || entryId < 1) {
-      pendingTurnActionData.delete(adminId);
-      return await interaction.reply({ content: await getConfigValue(connection, 'txtTurnRestoreEntryInvalidId', guildId), flags: MessageFlags.Ephemeral });
-    }
-
-    try {
-      const [rows] = await connection.execute(
-        `SELECT se.story_entry_id, se.entry_status, sw.discord_display_name, sw.story_id
-         FROM story_entry se
-         JOIN turn t ON se.turn_id = t.turn_id
-         JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
-         JOIN story s ON sw.story_id = s.story_id
-         WHERE se.story_entry_id = ? AND s.guild_id = ?`,
-        [entryId, guildId]
-      );
-      log(`handleTurnActionModal: restoreentry — found=${rows.length} status=${rows[0]?.entry_status}`, { show: false, guildName: interaction?.guild?.name });
-
-      if (rows.length === 0) {
-        pendingTurnActionData.delete(adminId);
-        return await interaction.reply({ content: await getConfigValue(connection, 'txtEditEntryNotFound', guildId), flags: MessageFlags.Ephemeral });
-      }
-      if (rows[0].entry_status !== ENTRY_STATUS.DELETED) {
-        pendingTurnActionData.delete(adminId);
-        return await interaction.reply({ content: await getConfigValue(connection, 'txtAdminRestoreEntryNotDeleted', guildId), flags: MessageFlags.Ephemeral });
-      }
-
-      await connection.execute(`UPDATE story_entry SET entry_status = ? WHERE story_entry_id = ?`, [ENTRY_STATUS.CONFIRMED, entryId]);
-      await logAdminAction(connection, adminId, 'restoreentry', rows[0].story_id);
-      pendingTurnActionData.delete(adminId);
-      const msg = replaceTemplateVariables(
-        await getConfigValue(connection, 'txtAdminRestoreEntrySuccess', guildId),
-        { author_name: rows[0].discord_display_name }
-      );
-      await interaction.reply({ content: msg, flags: MessageFlags.Ephemeral });
-
-    } catch (error) {
-      log(`handleTurnActionModal restoreentry failed for entry ${entryId}: ${error?.stack ?? error}`, { show: true, guildName: interaction?.guild?.name });
       pendingTurnActionData.delete(adminId);
       await interaction.reply({ content: await getConfigValue(connection, 'errProcessingRequest', guildId), flags: MessageFlags.Ephemeral });
     }

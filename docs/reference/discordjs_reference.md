@@ -1,6 +1,6 @@
 # discord.js Reference — Verified Against the Installed Version
 
-**Installed: discord.js 14.27.0** (check `node_modules/discord.js/package.json` if in doubt —
+**Installed: discord.js 14.29.0** (check `node_modules/discord.js/package.json` if in doubt —
 this number has moved before without this doc being updated alongside it; a session that finds
 a mismatch should re-verify anything version-sensitive below rather than trust it blind).
 `@discordjs/builders` ships as a dependency of `discord.js` itself, not a separate
@@ -121,6 +121,26 @@ validate this client-side — confirmed by searching `node_modules/@discordjs/bu
 index.js` for a component-count limit and finding none — so a payload that exceeds the true
 server-side limit fails only at send time, not at build time. When in doubt, run the same
 node-counting smoke test against the real builder rather than guess.
+
+### The text budget
+
+V2 also caps the text in a message: 4,000 characters across every `TextDisplayBuilder` in it, unlike
+an embed's separate limits per field. The builders don't check this either. An empty
+`TextDisplayBuilder` is refused, so leave it out instead.
+
+### Overflow menus (the ⋯ button)
+
+Added in discord.js 14.29.0, which is why `package.json` requires it: older versions drop the clicks.
+Verified in `node_modules/@discordjs/builders/dist/index.js` and
+`node_modules/discord.js/src/structures/MenuActionItemInteraction.js`. In use in
+`story/_editPanel.js`.
+
+- `OverflowMenuBuilder` > `.addGroups()` > `OverflowMenuGroupBuilder` > `.addComponents()` >
+  `MenuActionItemBuilder` (`setCustomId`, `setLabel`, `setDisabled`, `setStyle(MenuActionItemStyle.Danger)`).
+- V2 messages only, in an action row beside up to 4 buttons, or as a section's accessory.
+- At most 8 items across all groups. Labels up to 80 characters. Groups draw a divider between them.
+- A click is its own interaction type: `interaction.isMenuActionItem()`, not `isButton()`. `index.js`
+  sends both to `handleButtonInteraction`. It can `showModal()`, `deferUpdate()` and so on like a button.
 
 ---
 

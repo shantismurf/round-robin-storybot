@@ -281,7 +281,8 @@ async function main() {
             processingModals.delete(modalDedupKey);
           }
         }
-      } else if (interaction.isButton()) {
+      } else if (interaction.isButton() || interaction.isMenuActionItem()) {
+        // An overflow menu's items are buttons in every way but their type (discord.js 14.29.0).
         log(`${interaction.user.username} clicked button ${interaction.customId}`, { show: false, guildName: interaction?.guild?.name });
 
         const dedupKey = `${interaction.user.id}:${interaction.customId}`;

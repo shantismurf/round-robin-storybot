@@ -28,7 +28,7 @@ import { getConfigValue, log, replaceTemplateVariables, configColor } from '../u
 import { parseEntryDelimiter, parseExportStamp } from './_exportText.js';
 import { buildExportFilename } from './_exportData.js';
 import { splitStoryFile, planStoryImport } from './_importPlan.js';
-import { listStoryWritersForCredit, logEntryReorder, logEntryWriterChange } from './_entryChangeLog.js';
+import { logEntryDelete, logEntryRestore, listStoryWritersForCredit, logEntryReorder, logEntryWriterChange } from './_entryChangeLog.js';
 import { entryOrderSort, ORDERED_STATUSES } from './_entryOrder.js';
 import { ENTRY_CONTENT_BYTE_LIMIT } from './_editFileRoundTrip.js';
 import { resolveMentionsToPlainText } from './_entryMarkup.js';
@@ -359,11 +359,13 @@ export async function applyStoryImport(connection, interaction, staged) {
           `UPDATE story_entry SET entry_status = ? WHERE story_entry_id = ?`,
           [ENTRY_STATUS.DELETED, row.entryId]
         );
+        await logEntryDelete(txn, { entryId: row.entryId, editorId, editorName, guildName });
       } else if (row.restored) {
         await txn.execute(
           `UPDATE story_entry SET entry_status = ? WHERE story_entry_id = ?`,
           [ENTRY_STATUS.CONFIRMED, row.entryId]
         );
+        await logEntryRestore(txn, { entryId: row.entryId, editorId, editorName, guildName });
       }
 
       if (row.writerId) {

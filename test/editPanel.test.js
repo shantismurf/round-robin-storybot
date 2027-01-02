@@ -1,178 +1,167 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildEditMessage, buildEntryModal, EDIT_PANEL_CONFIG_KEYS } from '../story/edit.js';
+import { MessageFlags } from 'discord.js';
+import { buildDeleteConfirm, buildEditPanel, buildEntryModal, EDIT_PANEL_CONFIG_KEYS, pagesAfterSave } from '../story/_editPanel.js';
 import { chunkEntryContent, EDIT_PAGE_LIMIT } from '../utilities.js';
+import { shippedConfig } from './_fakeConnection.js';
 
-// The real values from db/config_files/config_story.sql. Kept literal rather than read from the
-// SQL so a wording change there can't quietly change what these assertions are testing.
-const cfg = {
-  lblEditEmbedTitle: '#[story_num] [title] · Turn #[turn]{? · Page [page] of [total]?}',
-  txtEditEmbedFooter: '[chars] / [limit] on this page of [total_chars] in the full entry.',
-  lblEditModalTitle: 'Edit Entry{? — Page [page] of [total]?}',
-  txtEditModalPageHint: 'Page [page] of [total] · [chars] of [limit] characters used.{? Save any changes, then use [add_label] for more room.?}',
-  btnEditAddPage: '➕ Add Page',
-  btnEditOpen: 'Edit',
-  btnEditPrev: '← Prev',
-  btnEditNext: 'Next →',
-  btnEditHistory: 'History',
-  lblEditEntryContent: 'Entry content',
-  lblEditPageSplitNotice: '📄 Entry split across pages',
-  txtEditPageSplitInstructions: 'Edits on this page do not affect other pages in the entry.',
-  lblPageJumpOption: 'Page [page]',
-  lblPageJumpPlaceholder: 'Page [page] of [total]',
-  btnEditExportFile: 'Export for Editing',
-  btnEditImportFile: 'Import Edited Entry',
-  btnEditNextEntry: 'Edit Next Entry →',
-};
-
-// Not part of EDIT_PANEL_CONFIG_KEYS: openEditSession fetches these on top of it for the
-// Manage Entries panel's admin rows. Only needed by the full-panel row-budget test below.
-const manageCfg = {
-  btnManageEntriesDelete: 'Delete',
-  btnManageEntriesRestore: 'Restore',
-  btnManageEntriesChangeOrder: 'Change Order',
-  btnManageEntriesChangeWriter: 'Change Writer',
-  btnEditBackToList: '← Back to entries list',
-};
+const cfg = Object.fromEntries(EDIT_PANEL_CONFIG_KEYS.map(k => [k, shippedConfig()[k]]));
 
 const SINGLE_TEXT = 'Short entry text.';
 const singlePage = () => chunkEntryContent(SINGLE_TEXT);
 const multiPage = () => chunkEntryContent('word '.repeat(2000));
-// What btnEditAddPage pushes onto the session: an empty page spanning no characters at the end.
+// What Add Page pushes onto the session: an empty page spanning no characters at the end.
 const withAddedPage = () => {
   const chunks = singlePage();
   chunks.push({ text: '', start: SINGLE_TEXT.length, end: SINGLE_TEXT.length, isNew: true });
   return chunks;
 };
 
-const customIds = msg =>
-  msg.components.flatMap(row => row.toJSON().components.map(c => c.custom_id));
+const WRITER = { isStoryAdmin: false, isCurrentWriter: true, isAuthor: true, deletedBySelf: false, entryStatus: 'confirmed' };
+const ADMIN = { ...WRITER, isStoryAdmin: true, isCurrentWriter: false, isAuthor: false };
+const session = (over = {}) => {
+  const entryStatus = over.entryStatus ?? 'confirmed';
+  return {
+    entryId: 99, entryStatus, chunks: singlePage(), chunkPage: 0, hasHistory: false, turnNumber: 7,
+    storyTitle: 'My Story', guildStoryId: 42, authorName: 'Ana', editCfg: cfg, nextEntryId: null, fromList: false,
+    ...over, access: { ...(over.access ?? WRITER), entryStatus },
+  };
+};
+
+const walk = c => [c, ...(c.components ?? []).flatMap(walk), ...(c.groups ?? []).flatMap(g => g.components.flatMap(walk))];
+const nodes = msg => msg.components.flatMap(c => walk(c.toJSON()));
+const texts = msg => nodes(msg).filter(n => n.type === 10).map(n => n.content);
+const byId = msg => Object.fromEntries(nodes(msg).filter(n => n.custom_id).map(n => [n.custom_id, n]));
+const menu = msg => nodes(msg).find(n => n.groups);
+const menuLabels = msg => menu(msg).groups.map(g => g.components.map(c => c.label));
+const rows = msg => nodes(msg).filter(n => n.type === 1).map(r => r.components.map(c => c.label ?? (c.groups ? '⋯' : 'select')));
 
 describe('EDIT_PANEL_CONFIG_KEYS', () => {
-  test('covers every key buildEditMessage and buildEntryModal read', () => {
-    for (const key of Object.keys(cfg)) {
-      assert.ok(EDIT_PANEL_CONFIG_KEYS.includes(key), `missing key: ${key}`);
-    }
-  });
-  test('has no duplicates', () => {
+  test('every key is in the shipped config, once', () => {
+    for (const key of EDIT_PANEL_CONFIG_KEYS) assert.equal(typeof cfg[key], 'string', `missing from db/config_files: ${key}`);
     assert.equal(new Set(EDIT_PANEL_CONFIG_KEYS).size, EDIT_PANEL_CONFIG_KEYS.length);
   });
 });
 
-describe('buildEditMessage', () => {
-  test('single-page entry renders no page suffix in the title', () => {
-    const embed = buildEditMessage(singlePage(), 0, false, 7, 'My Story', 42, cfg).embeds[0].toJSON();
-    assert.equal(embed.title, '#42 My Story · Turn #7');
+describe('buildEditPanel', () => {
+  test('a writer on a one-page entry', () => {
+    const msg = buildEditPanel(session());
+    assert.equal(msg.flags, MessageFlags.IsComponentsV2);
+    assert.deepEqual(texts(msg), [
+      '### #42 My Story · Turn #7', SINGLE_TEXT, `-# 17 / ${EDIT_PAGE_LIMIT} on this page of 17 in the full entry.`,
+    ]);
+    assert.deepEqual(rows(msg), [['Edit', '➕ Add Page', '⋯']]);
+    assert.deepEqual(menuLabels(msg), [
+      ['Repost to Story Thread', 'Export for Editing', 'Import Edited Entry'],
+      ['Delete Entry'],
+    ]);
   });
 
-  test('multi-page entry renders the page suffix', () => {
+  test('a story admin with everything on', () => {
     const chunks = multiPage();
-    const embed = buildEditMessage(chunks, 1, true, 7, 'My Story', 42, cfg).embeds[0].toJSON();
-    assert.equal(embed.title, `#42 My Story · Turn #7 · Page 2 of ${chunks.length}`);
+    const msg = buildEditPanel(session({
+      access: ADMIN, chunks, chunkPage: chunks.length - 1, hasHistory: true, nextEntryId: 918, fromList: true,
+    }));
+    assert.equal(texts(msg)[0], `### #42 My Story · Turn #7 · Page ${chunks.length} of ${chunks.length}`);
+    assert.deepEqual(rows(msg), [
+      ['select'], ['← Prev', 'Next →'], ['Edit', '➕ Add Page', '⋯'], ['Next Entry →', '← Back to List'],
+    ]);
+    assert.deepEqual(menuLabels(msg), [
+      ['Repost to Story Thread', 'Export for Editing', 'Import Edited Entry', 'History'],
+      ['Change Order', 'Change Writer'],
+      ['Delete Entry'],
+    ]);
+    assert.equal(byId(msg).story_edit_manage_delete.style, 2, 'Delete Entry is red');
+    assert.ok('story_edit_next_entry_918' in byId(msg));
   });
 
-  test('footer quotes the page limit actually used to split', () => {
-    const embed = buildEditMessage(singlePage(), 0, false, 7, 'My Story', 42, cfg).embeds[0].toJSON();
-    assert.equal(
-      embed.footer.text,
-      `${SINGLE_TEXT.length} / ${EDIT_PAGE_LIMIT} on this page of ${SINGLE_TEXT.length} in the full entry.`
-    );
+  test('Add Page is only on the last page', () => {
+    assert.ok(!('story_edit_add_page' in byId(buildEditPanel(session({ chunks: multiPage() })))));
   });
 
-  test('Add Page is offered on a single-page entry too', () => {
-    const msg = buildEditMessage(singlePage(), 0, false, 7, 'My Story', 42, cfg);
-    assert.ok(customIds(msg).includes('story_edit_add_page'));
+  test('a writer never gets Next Entry', () => {
+    assert.ok(!Object.keys(byId(buildEditPanel(session({ nextEntryId: 918 })))).some(id => id.startsWith('story_edit_next_entry_')));
   });
 
-  // An empty page is only reachable via Add Page, and EmbedBuilder's description validator
-  // rejects '' (min length 1), so this would throw without the placeholder space.
-  test('an empty added page renders rather than throwing', () => {
-    const embed = buildEditMessage(withAddedPage(), 1, false, 7, 'My Story', 42, cfg).embeds[0].toJSON();
-    assert.ok(embed.description.length >= 1);
-    assert.equal(embed.footer.text.startsWith('0 /'), true);
-  });
-
-  test('no action row exceeds Discord 5-component limit, with every button shown', () => {
-    // Prev + Next + Edit + Add Page + History is exactly 5 — the row is full. The manage row is
-    // at 4 of 5 (Delete, Restore, Change Order, Change Writer), and the last row carries the two
-    // file buttons plus Back to List, so the worst case is 4 rows: page-jump select, nav row,
-    // manage row, that tail row. A fifth row would sit on Discord's hard limit.
-    const msg = buildEditMessage(multiPage(), 0, true, 7, 'My Story', 42, { ...cfg, ...manageCfg }, { manageMode: true, hasPicker: true, fileRoundTrip: true });
-    assert.ok(msg.components.length <= 4, 'the worst-case panel left no spare action row');
-    for (const row of msg.components) {
-      assert.ok(row.toJSON().components.length <= 5, 'an action row went over 5 components');
+  test('a deleted entry: flag for a turn number, Restore Entry beside ⋯, edits off', () => {
+    const msg = buildEditPanel(session({ access: ADMIN, entryStatus: 'deleted', hasHistory: true, turnNumber: null }));
+    assert.equal(texts(msg)[0], '### #42 My Story · [DELETED]');
+    assert.deepEqual(rows(msg), [['Edit', '➕ Add Page', 'Restore Entry', '⋯']]);
+    const ids = byId(msg);
+    for (const id of ['open_modal', 'add_page', 'repost', 'import_file', 'manage_order', 'manage_writer']) {
+      assert.equal(ids[`story_edit_${id}`].disabled, true, `${id} is off`);
     }
-    assert.ok(msg.components.length <= 5, 'message went over 5 action rows');
+    for (const id of ['manage_restore', 'export_file', 'browse_history']) {
+      assert.equal(ids[`story_edit_${id}`].disabled, false, `${id} is on`);
+    }
+    assert.ok(!('story_edit_manage_delete' in ids));
   });
 
-  test('manage mode offers Change Order and Change Writer', () => {
-    const msg = buildEditMessage(singlePage(), 0, false, 7, 'My Story', 42, { ...cfg, ...manageCfg }, { manageMode: true });
-    const ids = customIds(msg);
-    assert.ok(ids.includes('story_edit_manage_order'));
-    assert.ok(ids.includes('story_edit_manage_writer'));
+  test('a writer gets Restore Entry only on what they deleted', () => {
+    const shown = deletedBySelf => 'story_edit_manage_restore' in byId(buildEditPanel(session({ entryStatus: 'deleted', access: { ...WRITER, deletedBySelf } })));
+    assert.equal(shown(true), true);
+    assert.equal(shown(false), false);
   });
 
-  // A deleted entry holds its slot in the reading order rather than occupying one, and crediting
-  // it can wait until it is restored — so both change buttons are disabled, not hidden.
-  test('both change buttons are disabled on a deleted entry', () => {
-    const msg = buildEditMessage(
-      singlePage(), 0, false, 7, 'My Story', 42, { ...cfg, ...manageCfg },
-      { manageMode: true, entryStatus: 'deleted' }
-    );
-    const byId = Object.fromEntries(
-      msg.components.flatMap(row => row.toJSON().components.map(c => [c.custom_id, c]))
-    );
-    assert.equal(byId.story_edit_manage_order.disabled, true);
-    assert.equal(byId.story_edit_manage_writer.disabled, true);
-    assert.equal(byId.story_edit_manage_restore.disabled, false);
+  // An empty text display is rejected by Discord, and a page from Add Page is empty until saved.
+  test('an empty added page draws without its text', () => {
+    const msg = buildEditPanel(session({ chunks: withAddedPage(), chunkPage: 1 }));
+    assert.equal(texts(msg).length, 2);
+    assert.ok(texts(msg)[1].startsWith('-# 0 /'));
   });
 
-  test('neither change button is offered outside manage mode', () => {
-    const ids = customIds(buildEditMessage(singlePage(), 0, false, 7, 'My Story', 42, cfg));
-    assert.ok(!ids.includes('story_edit_manage_order'));
-    assert.ok(!ids.includes('story_edit_manage_writer'));
+  test('the fullest panel stays inside the V2 limits', () => {
+    // 1,000 pages of 3,800 characters, the longest title the session keeps, and a page whose
+    // paragraph break falls just past the limit.
+    const chunks = Array.from({ length: 1000 }, (_, i) => ({ text: 'x'.repeat(EDIT_PAGE_LIMIT) + '\n\n', start: i * 3802, end: (i + 1) * 3802 }));
+    const msg = buildEditPanel(session({
+      access: ADMIN, chunks, chunkPage: 999, hasHistory: true, nextEntryId: 918, fromList: true,
+      storyTitle: 'T'.repeat(50) + '…', guildStoryId: 99999, turnNumber: 99999,
+    }));
+    const all = nodes(msg);
+    assert.ok(all.length <= 40, `${all.length} components`);
+    assert.ok(texts(msg).join('').length <= 4000, `${texts(msg).join('').length} characters`);
+    assert.ok(menu(msg).groups.flatMap(g => g.components).length <= 8);
+    for (const row of all.filter(n => n.type === 1)) assert.ok(row.components.length <= 5);
+    assert.equal(all.find(n => n.options).options.length, 25);
+  });
+});
+
+describe('buildDeleteConfirm', () => {
+  test('names the turn and writer, and carries the entry in its button', () => {
+    const msg = buildDeleteConfirm(session());
+    assert.equal(msg.flags, MessageFlags.IsComponentsV2);
+    assert.equal(texts(msg)[0], '### Delete Turn 7 — Ana?');
+    assert.deepEqual(rows(msg), [['Delete Entry', 'Cancel']]);
+    assert.equal(byId(msg).story_edit_delete_confirm_99.style, 4);
+  });
+});
+
+describe('pagesAfterSave', () => {
+  const joined = pages => pages.map(p => p.text).join('');
+  const contiguous = pages => pages.every((p, i) => p.end - p.start === p.text.length && p.start === (pages[i - 1]?.end ?? 0));
+
+  test('later pages keep their text and move by the change in length', () => {
+    const before = multiPage();
+    const after = pagesAfterSave(before, 0, 'Shorter. ', 0);
+    assert.equal(after.length, before.length);
+    assert.equal(after[1].text, before[1].text);
+    assert.ok(contiguous(after));
   });
 
-  // The file round trip is for the writer with a long entry as much as for an admin, so it is
-  // not gated on manage mode.
-  test('the file round trip is offered to an author too', () => {
-    const ids = customIds(buildEditMessage(singlePage(), 0, false, 7, 'My Story', 42, { ...cfg, ...manageCfg }, { fileRoundTrip: true }));
-    assert.ok(ids.includes('story_edit_export_file'));
-    assert.ok(ids.includes('story_edit_import_file'));
+  test('a page saved past the limit is split, so the panel can show it', () => {
+    const before = multiPage();
+    const text = 'y'.repeat(4000);
+    const after = pagesAfterSave(before, 1, text, before[1].start);
+    assert.equal(after.length, before.length + 1);
+    assert.equal(joined(after), before[0].text + text + before[2].text);
+    assert.ok(after.every(p => p.text.length <= EDIT_PAGE_LIMIT + 2));
+    assert.ok(contiguous(after));
   });
 
-  // story/read.js renders this panel inline from its own Edit button with EDIT_PANEL_CONFIG_KEYS
-  // alone, so the file buttons must not appear there — they would render with no label and throw.
-  // LeeAnn, 2026-10-22: "the Edit interface should not be rendered differently if accessed from
-  // different places." The read path passes no options at all, so this is the check that the
-  // panel it gets is the panel everything else gets.
-  test('the file buttons are on the panel with no options passed at all', () => {
-    const ids = customIds(buildEditMessage(singlePage(), 0, false, 7, 'My Story', 42, cfg));
-    assert.ok(ids.includes('story_edit_export_file'));
-    assert.ok(ids.includes('story_edit_import_file'));
-  });
-
-  // The button used to be built in the save-an-edit path, so it appeared only after a save and
-  // advancing worked exactly once. It belongs to the panel now, and the panel is built the same
-  // way wherever the session was opened from.
-  test('Edit Next Entry renders when the session resolved a next entry', () => {
-    const msg = buildEditMessage(singlePage(), 0, false, 7, 'My Story', 42, cfg, { nextEntryId: 918 });
-    const tail = msg.components.at(-1).toJSON().components;
-    assert.deepEqual(tail.map(c => c.custom_id),
-      ['story_edit_export_file', 'story_edit_import_file', 'story_edit_next_entry_918']);
-    assert.equal(tail.at(-1).label, 'Edit Next Entry →');
-  });
-
-  test('no Edit Next Entry at the end of the story, or for a non-admin', () => {
-    const ids = customIds(buildEditMessage(singlePage(), 0, false, 7, 'My Story', 42, cfg));
-    assert.ok(!ids.some(id => id.startsWith('story_edit_next_entry_')));
-  });
-
-  test('Back to List stays last in the tail row', () => {
-    const msg = buildEditMessage(singlePage(), 0, false, 7, 'My Story', 42, { ...cfg, ...manageCfg }, { hasPicker: true, nextEntryId: 918 });
-    const tail = msg.components.at(-1).toJSON().components;
-    assert.deepEqual(tail.map(c => c.custom_id),
-      ['story_edit_export_file', 'story_edit_import_file', 'story_edit_next_entry_918', 'story_edit_backlist']);
+  test('an added page stops being new once it is saved', () => {
+    const after = pagesAfterSave(withAddedPage(), 1, '\n\nMore.', SINGLE_TEXT.length);
+    assert.deepEqual(after[1], { text: '\n\nMore.', start: SINGLE_TEXT.length, end: SINGLE_TEXT.length + 7 });
   });
 });
 

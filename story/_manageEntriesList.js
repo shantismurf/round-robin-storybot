@@ -1,158 +1,206 @@
-// Flat, paginated entry-picker engine shared by two callers:
-//   - story/_manageEntries.js (admin "Manage Entries" panel — all writers, includes deleted)
-//   - story/edit.js (author picker on /story edit when no turn number is given — own entries only)
+// The entry lists, drawn: pick an entry to edit, page through the rest, enter a turn number, or
+// open the deleted ones. `/story edit` without a turn number and Manage Entries in `/story manage`
+// open the same list, and what is on it depends on the person's rights:
+//   story admin     every writer's entries, and every deleted entry
+//   current writer  their own entries, and the ones they deleted themselves
 //
-// Kept in its own module (not inside _manageEntries.js or edit.js) so edit.js's "Back to list"
-// button can call renderEntryListPage() directly for either role without a circular import
-// between edit.js and _manageEntries.js.
+// The live list holds only live entries, so its turn numbers always match `/story read`. Deleted
+// entries have no turn number and get a list of their own (LeeAnn, 2027-01-02).
+//
+// The clicks are in story/_manageEntries.js. Everything here is Components V2, because the edit
+// panel replaces the list in place and that flag can't be changed on a message afterwards.
 
-import { StringSelectMenuBuilder, ActionRowBuilder, MessageFlags } from 'discord.js';
+import {
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ContainerBuilder, LabelBuilder, MessageFlags, ModalBuilder,
+  StringSelectMenuBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle,
+} from 'discord.js';
 import { buildImportStoryButton } from './_importStory.js';
-import { getConfigValue, replaceTemplateVariables } from '../utilities.js';
-import { ENTRY_STATUS } from '../constants.js';
-import { turnNumberSubquery, entryOrderSort, ORDERED_STATUSES } from './_entryOrder.js';
+import { finalMessage } from './_metadataModals.js';
+import { getConfigValue, log, replaceTemplateVariables } from '../utilities.js';
+import { EDIT_CHANGE_TYPE, ENTRY_STATUS } from '../constants.js';
+import { turnNumberSubquery, entryOrderSort } from './_entryOrder.js';
+import { readStoryStanding } from './_editAccess.js';
+import { deletedBySubquery } from './_entryChangeLog.js';
 
 export const ENTRY_PAGE_SIZE = 25;
 
-// Superset of config keys needed by renderEntryListPage() for either role — fetched together
-// so callers only need one getConfigValue() round trip regardless of which role they're building for.
-const PICKER_CFG_KEYS = [
+/** Which list: the entries in the story, or the deleted ones. Goes in the customIds. */
+export const LIST_VIEW = Object.freeze({ LIVE: 'live', DELETED: 'deleted' });
+
+const LIST_CONFIG_KEYS = [
   'lblManageEntriesEntryOption', 'lblEditMyEntryOption',
-  'txtManageEntriesSelectEntry', 'txtEditMyEntriesSelect',
-  'txtManageEntriesNoEntries', 'txtEditMyEntriesNone',
-  'txtManageEntriesEntryPlaceholder', 'txtManageEntriesMoreEntries', 'txtManageEntriesDeletedFlag',
-  // The whole-story upload lives on the admin picker: it acts on every entry at once, so it does
-  // not belong on a panel scoped to one of them.
+  'txtManageEntriesSelectEntry', 'txtEditMyEntriesSelect', 'txtEditDeletedEntriesSelect',
+  'txtManageEntriesNoEntries', 'txtEditMyEntriesNone', 'txtEditNotCurrentWriter',
+  'txtManageEntriesEntryPlaceholder', 'txtManageEntriesMoreEntries',
+  'btnEditEnterTurn', 'btnEditDeletedEntries', 'btnEditBackToList',
+  // The whole-story upload lives on the story admin's list: it acts on every entry at once, so it
+  // does not belong on a panel scoped to one of them.
   'btnManageEntriesImport',
 ];
 
+// The entries a person may see in a view. `writerUserId` null means everyone's.
+function listFilter(storyId, view, writerUserId) {
+  const isDeleted = view === LIST_VIEW.DELETED;
+  let where = 'sw.story_id = ? AND se.entry_status = ?';
+  const params = [storyId, isDeleted ? ENTRY_STATUS.DELETED : ENTRY_STATUS.CONFIRMED];
+  if (writerUserId) {
+    where += ' AND sw.discord_user_id = ?';
+    params.push(writerUserId);
+    if (isDeleted) {
+      where += ` AND ${deletedBySubquery()} = ?`;
+      params.push(EDIT_CHANGE_TYPE.DELETE, writerUserId);
+    }
+  }
+  return { where, params };
+}
+
 /**
- * Fetch one page of a story's entries, flat across all writers — no writer-first filter.
+ * One page of a story's entries in reading order, plus one extra row when there are more.
  *
  * @param {object} [opts]
- * @param {string|null} opts.authorUserId — when set, restricts to entries written by this user
- *   (the author picker's use case). Omit for the admin list (all writers).
- * @param {boolean} opts.includeDeleted — when true, includes DELETED entries (admin list) and
- *   counts them in turn numbering to match. When false (author list — only CONFIRMED entries
- *   are editable), turn numbering matches /story read's numbering exactly (CONFIRMED-only).
+ * @param {'live'|'deleted'} [opts.view]
+ * @param {string|null} [opts.writerUserId] only this writer's entries, and in the deleted view
+ *   only those they deleted themselves. Omit for a story admin.
  */
-export async function fetchStoryEntries(connection, storyId, offset, limit, { authorUserId = null, includeDeleted = false } = {}) {
-  const statuses = includeDeleted ? [...ORDERED_STATUSES] : [ENTRY_STATUS.CONFIRMED];
-  const statusPlaceholders = statuses.map(() => '?').join(', ');
-
-  let sql = `
-    SELECT
-      se.story_entry_id,
-      se.entry_status,
-      LEFT(se.content, 50) AS preview,
-      COALESCE(se.word_count, 0) AS word_count,
-      sw.discord_display_name AS writer_name,
-      ${turnNumberSubquery({ statusCount: statuses.length })} AS turn_number
-    FROM story_entry se
-    JOIN turn t ON se.turn_id = t.turn_id
-    JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
-    WHERE sw.story_id = ? AND se.entry_status IN (${statusPlaceholders})
-  `;
-  const params = [...statuses, storyId, ...statuses];
-
-  if (authorUserId) {
-    sql += ` AND sw.discord_user_id = ?`;
-    params.push(authorUserId);
-  }
-
-  sql += ` ORDER BY ${entryOrderSort()} ASC LIMIT ? OFFSET ?`;
-  params.push(limit + 1, offset); // fetch one extra to detect more pages
-
-  const [rows] = await connection.execute(sql, params);
+export async function fetchStoryEntries(connection, storyId, offset, limit, { view = LIST_VIEW.LIVE, writerUserId = null } = {}) {
+  const { where, params } = listFilter(storyId, view, writerUserId);
+  const [rows] = await connection.execute(
+    `SELECT
+       se.story_entry_id,
+       LEFT(se.content, 50) AS preview,
+       COALESCE(se.word_count, 0) AS word_count,
+       sw.discord_display_name AS writer_name,
+       ${turnNumberSubquery()} AS turn_number
+     FROM story_entry se
+     JOIN turn t ON se.turn_id = t.turn_id
+     JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
+     WHERE ${where}
+     ORDER BY ${entryOrderSort()} ASC LIMIT ? OFFSET ?`,
+    [ENTRY_STATUS.CONFIRMED, ...params, limit + 1, offset]
+  );
   return rows;
 }
 
+async function countDeletedEntries(connection, storyId, writerUserId) {
+  const { where, params } = listFilter(storyId, LIST_VIEW.DELETED, writerUserId);
+  const [rows] = await connection.execute(
+    `SELECT COUNT(*) AS cnt
+     FROM story_entry se
+     JOIN turn t ON se.turn_id = t.turn_id
+     JOIN story_writer sw ON t.story_writer_id = sw.story_writer_id
+     WHERE ${where}`,
+    params
+  );
+  return Number(rows[0]?.cnt ?? 0);
+}
+
+const button = (customId, label) =>
+  new ButtonBuilder().setCustomId(customId).setLabel(label).setStyle(ButtonStyle.Secondary);
+
 /**
- * Build the picker select-menu message for one page of entries.
+ * Draw one page of a list.
  *
- * @param {object} cfg — config values (getEntryPickerCfg() shape, see callers)
- * @param {Array} entries — from fetchStoryEntries(), may include one extra "more" sentinel row
- * @param {boolean} hasMore
- * @param {number} offset
- * @param {'admin'|'author'} role — selects customId, label template, and prompt text
- * @param {number|string} storyId — appended to the select's customId (stateless; both handlers
- *   parse it back out rather than tracking a browse-session map — see story/_manageEntries.js
- *   and handleMyPickSelect() in story/edit.js).
+ * @param {object} cfg LIST_CONFIG_KEYS values
+ * @param {object} list
+ * @param {Array} list.entries from fetchStoryEntries, including its extra row
+ * @param {number} list.offset
+ * @param {'live'|'deleted'} list.view
+ * @param {boolean} list.isStoryAdmin
+ * @param {boolean} list.hasDeleted whether to offer Deleted Entries
+ * @param {number|string} list.storyId travels in the customIds, so the list needs no session
  */
-export function renderEntryListPage(cfg, entries, hasMore, offset, role, storyId) {
-  const isAdmin = role === 'admin';
-  // Discord caps a select menu at 25 options total — when there's a "more" sentinel to add,
-  // real entries must leave room for it (25 entries + 1 sentinel would exceed the cap).
-  const maxRealOptions = hasMore ? ENTRY_PAGE_SIZE - 1 : ENTRY_PAGE_SIZE;
-  const pageEntries = entries.slice(0, maxRealOptions);
-  const labelTemplate = isAdmin ? cfg.lblManageEntriesEntryOption : cfg.lblEditMyEntryOption;
+export function renderEntryList(cfg, { entries, offset, view, isStoryAdmin, hasDeleted, storyId }) {
+  const isDeletedView = view === LIST_VIEW.DELETED;
+  const container = new ContainerBuilder();
 
-  const options = pageEntries.map(e => {
-    const preview = e.preview ? e.preview.replace(/\n/g, ' ') : '';
-    const label = replaceTemplateVariables(labelTemplate, {
-      turn_number: String(e.turn_number),
-      writer_name: e.writer_name ?? '',
-      word_count: String(e.word_count),
-      preview,
-    });
-    const statusFlag = e.entry_status === ENTRY_STATUS.DELETED ? ` ${cfg.txtManageEntriesDeletedFlag}` : '';
-    return {
-      label: (label + statusFlag).slice(0, 100),
-      value: String(e.story_entry_id)
-    };
-  });
+  let heading = isStoryAdmin ? cfg.txtManageEntriesSelectEntry : cfg.txtEditMyEntriesSelect;
+  if (isDeletedView) heading = cfg.txtEditDeletedEntriesSelect;
+  if (entries.length === 0) heading = isStoryAdmin ? cfg.txtManageEntriesNoEntries : cfg.txtEditMyEntriesNone;
+  container.addTextDisplayComponents(new TextDisplayBuilder().setContent(heading));
 
-  if (hasMore) {
-    options.push({
-      label: replaceTemplateVariables(cfg.txtManageEntriesMoreEntries, { offset: String(offset + maxRealOptions + 1) }),
-      value: `__entrypage__${offset + maxRealOptions}`
-    });
+  if (entries.length > 0) {
+    const hasMore = entries.length > ENTRY_PAGE_SIZE;
+    // Discord caps a select menu at 25 options, so the "more" option takes one entry's place.
+    const shown = entries.slice(0, hasMore ? ENTRY_PAGE_SIZE - 1 : ENTRY_PAGE_SIZE);
+    const labelTemplate = isStoryAdmin ? cfg.lblManageEntriesEntryOption : cfg.lblEditMyEntryOption;
+    const options = shown.map(e => ({
+      label: replaceTemplateVariables(labelTemplate, {
+        // Left out for a deleted entry, which drops the label's optional turn number.
+        ...(isDeletedView ? {} : { turn_number: String(e.turn_number) }),
+        writer_name: e.writer_name ?? '',
+        word_count: String(e.word_count),
+        preview: (e.preview ?? '').replace(/\n/g, ' '),
+      }).slice(0, 100),
+      value: String(e.story_entry_id),
+    }));
+    if (hasMore) {
+      const next = offset + shown.length;
+      options.push({
+        label: replaceTemplateVariables(cfg.txtManageEntriesMoreEntries, { offset: String(next + 1) }),
+        value: `__entrypage__${next}`,
+      });
+    }
+    container.addActionRowComponents(new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(`story_edit_list_select_${view}_${storyId}`)
+        .setPlaceholder(cfg.txtManageEntriesEntryPlaceholder)
+        .addOptions(options)
+    ));
   }
 
-  const customIdPrefix = isAdmin ? 'story_manage_entries_list_select_' : 'story_edit_mypick_select_';
-  const select = new StringSelectMenuBuilder()
-    .setCustomId(`${customIdPrefix}${storyId}`)
-    .setPlaceholder(cfg.txtManageEntriesEntryPlaceholder)
-    .addOptions(options);
-
-  const components = [new ActionRowBuilder().addComponents(select)];
-  // Admins only, and only here: the whole-story upload rewrites order, credits and existence
-  // across every entry, which is a story-level action however it is reached.
-  if (isAdmin) {
-    components.push(new ActionRowBuilder().addComponents(buildImportStoryButton(cfg, storyId)));
+  const buttons = [];
+  if (isDeletedView) {
+    buttons.push(button(`story_edit_list_open_${LIST_VIEW.LIVE}_${storyId}`, cfg.btnEditBackToList));
+  } else {
+    if (entries.length > 0) buttons.push(button(`story_edit_list_turn_${storyId}`, cfg.btnEditEnterTurn));
+    if (hasDeleted) buttons.push(button(`story_edit_list_open_${LIST_VIEW.DELETED}_${storyId}`, cfg.btnEditDeletedEntries));
+    // Story admins only: the whole-story upload rewrites order, credits and existence across
+    // every entry.
+    if (isStoryAdmin && entries.length > 0) buttons.push(buildImportStoryButton(cfg, storyId));
   }
+  if (buttons.length > 0) container.addActionRowComponents(new ActionRowBuilder().addComponents(...buttons));
 
-  return {
-    content: isAdmin ? cfg.txtManageEntriesSelectEntry : cfg.txtEditMyEntriesSelect,
-    components,
-    flags: MessageFlags.Ephemeral
-  };
+  return { components: [container], flags: MessageFlags.IsComponentsV2 };
 }
 
 /**
- * Fetch + render one page of the entry picker in a single call — the combined helper both
- * callers (story/_manageEntries.js for admins, story/edit.js for authors) use for the initial
- * open, pagination, and the "Back to entries list" button, so neither has to duplicate the
- * fetch/config/render sequence or import from the other.
- *
- * @param {'admin'|'author'} role — admin sees all writers + deleted entries; author sees only
- *   their own CONFIRMED (editable) entries.
- * @param {string|null} authorUserId — required when role === 'author'.
+ * The list this person gets, fetched and drawn: the one call behind every way of opening a list
+ * and every page of it. Someone who isn't in the story, and isn't a story admin, gets a message
+ * saying so instead.
  */
-export async function buildEntryPickerMessage(connection, guildId, storyId, offset, role, authorUserId = null) {
-  const isAdmin = role === 'admin';
-  const [entries, cfg] = await Promise.all([
-    fetchStoryEntries(connection, storyId, offset, ENTRY_PAGE_SIZE, {
-      authorUserId: isAdmin ? null : authorUserId,
-      includeDeleted: isAdmin,
-    }),
-    getConfigValue(connection, PICKER_CFG_KEYS, guildId),
-  ]);
+export async function buildEntryListMessage(connection, interaction, { guildId, storyId, view = LIST_VIEW.LIVE, offset = 0 }) {
+  const cfg = await getConfigValue(connection, LIST_CONFIG_KEYS, guildId);
+  const standing = await readStoryStanding(connection, interaction, guildId, storyId);
 
-  if (entries.length === 0) {
-    return { content: isAdmin ? cfg.txtManageEntriesNoEntries : cfg.txtEditMyEntriesNone, embeds: [], components: [] };
+  if (!standing.isStoryAdmin && standing.wasWriter) {
+    log(`buildEntryListMessage: refused for ${interaction.user.username} (${interaction.user.id}) on story ${storyId}: no longer a writer`, { show: true, guildName: interaction?.guild?.name });
+    return finalMessage(cfg.txtEditNotCurrentWriter);
   }
 
-  const hasMore = entries.length > ENTRY_PAGE_SIZE;
-  return renderEntryListPage(cfg, entries, hasMore, offset, role, storyId);
+  const writerUserId = standing.isStoryAdmin ? null : interaction.user.id;
+  const entries = await fetchStoryEntries(connection, storyId, offset, ENTRY_PAGE_SIZE, { view, writerUserId });
+  const hasDeleted = view === LIST_VIEW.LIVE && await countDeletedEntries(connection, storyId, writerUserId) > 0;
+  log(`buildEntryListMessage: ${view} list of story ${storyId} from ${offset} for ${interaction.user.username}, ${entries.length} row(s), storyAdmin=${standing.isStoryAdmin} hasDeleted=${hasDeleted}`, { show: false, guildName: interaction?.guild?.name });
+  return renderEntryList(cfg, { entries, offset, view, isStoryAdmin: standing.isStoryAdmin, hasDeleted, storyId });
+}
+
+export const TURN_MODAL_CONFIG_KEYS = ['btnEditEnterTurn', 'lblTurnDeleteEntryTurn', 'txtTurnDeleteEntryPlaceholder'];
+
+/** The Enter Turn Number box. */
+export function buildEnterTurnModal(cfg, storyId) {
+  return new ModalBuilder()
+    .setCustomId(`story_edit_list_turn_submit_${storyId}`)
+    .setTitle(cfg.btnEditEnterTurn)
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel(cfg.lblTurnDeleteEntryTurn)
+        .setTextInputComponent(
+          new TextInputBuilder()
+            .setCustomId('turn_number')
+            .setStyle(TextInputStyle.Short)
+            .setMaxLength(6)
+            .setRequired(true)
+            .setPlaceholder(cfg.txtTurnDeleteEntryPlaceholder)
+        )
+    );
 }
